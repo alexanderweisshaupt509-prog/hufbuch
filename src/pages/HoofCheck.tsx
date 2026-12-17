@@ -3,6 +3,8 @@ import {
   ai, fmtDate, HoofCare, Horse, Media, must, refreshAll, sb, today, uploadFile, useData,
 } from "../lib/supabase";
 import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, Segmented, Sheet } from "../components/ui";
+import ShareSheet from "../components/ShareSheet";
+import HoofCompare from "./HoofCompare";
 import { DRINGLICHKEIT, HUFWISSEN, HufEintrag, KATEGORIEN, Kategorie } from "../../supabase/functions/ai/hufwissen";
 
 // ---------- Typen ----------
@@ -107,11 +109,13 @@ export function PhotoTips() {
 // ---------- Hauptbereich ----------
 
 export default function HoofCheckPanel({ horse }: { horse: Horse }) {
-  const [seg, setSeg] = useState<"checks" | "wissen">("checks");
+  const [seg, setSeg] = useState<"checks" | "vergleich" | "wissen">("checks");
   return (
     <>
-      <Segmented value={seg} onChange={setSeg} options={[{ value: "checks", label: "Huf-Check" }, { value: "wissen", label: "Hufwissen" }]} />
-      {seg === "checks" ? <Checks horse={horse} /> : <Hufwissen />}
+      <Segmented value={seg} onChange={setSeg} options={[{ value: "checks", label: "Huf-Check" }, { value: "vergleich", label: "Vergleich" }, { value: "wissen", label: "Hufwissen" }]} />
+      {seg === "checks" && <Checks horse={horse} />}
+      {seg === "vergleich" && <HoofCompare horse={horse} />}
+      {seg === "wissen" && <Hufwissen />}
     </>
   );
 }
@@ -174,7 +178,7 @@ function Checks({ horse }: { horse: Horse }) {
       ))}
 
       {newOpen && <NewCheck horse={horse} checks={list.data ?? []} onClose={() => setNewOpen(false)} onDone={(c) => { setNewOpen(false); setOpen(c); }} />}
-      {open && <CheckResult check={(list.data ?? []).find((x) => x.id === open.id) ?? open} onClose={() => setOpen(null)} />}
+      {open && <CheckResult horse={horse} check={(list.data ?? []).find((x) => x.id === open.id) ?? open} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -317,7 +321,7 @@ function PhotoSlot({ view, file, prevCheckId, onFile, onRemove }: {
 
 // ---------- Ergebnis ----------
 
-function CheckResult({ check, onClose }: { check: HoofCheckRow; onClose: () => void }) {
+function CheckResult({ horse, check, onClose }: { horse: Horse; check: HoofCheckRow; onClose: () => void }) {
   const media = useData(() => must<Media[]>(sb.from("media").select("*").eq("ref_type", "hoof_check").eq("ref_id", check.id).order("created_at")), [check.id]);
   const prevId = check.result?.vergleich_mit?.id;
   const prevMedia = useData(async () => prevId ? must<Media[]>(sb.from("media").select("*").eq("ref_type", "hoof_check").eq("ref_id", prevId)) : [], [prevId]);
@@ -325,6 +329,7 @@ function CheckResult({ check, onClose }: { check: HoofCheckRow; onClose: () => v
   const [err, setErr] = useState<string | null>(null);
   const [wissen, setWissen] = useState<HufEintrag | null>(null);
   const [lb, setLb] = useState<Media | null>(null);
+  const [share, setShare] = useState(false);
   const r = check.result;
 
   async function run() {
@@ -369,6 +374,7 @@ function CheckResult({ check, onClose }: { check: HoofCheckRow; onClose: () => v
           {!r.bildqualitaet.ausreichend && (
             <div className="warn small"><strong>Fotos nur eingeschränkt beurteilbar.</strong> {r.bildqualitaet.hinweise.join(" ")}</div>
           )}
+          <button className="btn secondary share-btn" onClick={() => setShare(true)}>📤 An Hufschmied oder Tierarzt senden</button>
 
           <div className="card">
             <h3>Empfehlung</h3>
@@ -429,8 +435,33 @@ function CheckResult({ check, onClose }: { check: HoofCheckRow; onClose: () => v
       <button className="link danger" onClick={del}>Huf-Check löschen</button>
       {wissen && <WissenSheet e={wissen} onClose={() => setWissen(null)} />}
       {lb && <Lightbox media={lb} onClose={() => setLb(null)} />}
+      {share && r && (
+        <ShareSheet horse={horse} title={`Huf-Check ${HOOF_NAMES[check.hoof]} · ${fmtDate(check.date)}`} onClose={() => setShare(false)}
+          paths={(media.data ?? []).map((m) => m.path)} text={hoofCheckText(horse, check, r)} />
+      )}
     </Sheet>
   );
+}
+
+function hoofCheckText(horse: Horse, c: HoofCheckRow, r: HoofResult) {
+  const a = c.answers;
+  const angaben = [
+    a.lahmheit && `Lahmheit: ${a.lahmheit}`, a.waerme && `Wärme: ${a.waerme}`, a.pulsation && `Pulsation: ${a.pulsation}`,
+    a.haltung && `Haltung: ${a.haltung}`, a.ausfluss && a.ausfluss !== "nein" && `Ausfluss: ${a.ausfluss}`, a.geruch && `Geruch: ${a.geruch}`,
+    a.schutz && `Hufschutz: ${a.schutz}`, a.letzte_pflege && `letzte Bearbeitung: ${fmtDate(a.letzte_pflege)}`, a.notiz && `Notiz: ${a.notiz}`,
+  ].filter(Boolean).map((x) => String(x).replace(/_/g, " "));
+  return [
+    `Hallo, hier ein Huf-Update zu ${horse.name}${horse.breed ? ` (${horse.breed})` : ""}.`,
+    ``,
+    `${HOOF_NAMES[c.hoof]}, Fotos vom ${fmtDate(c.date)}`,
+    angaben.length ? `Meine Beobachtungen: ${angaben.join(", ")}` : null,
+    ``,
+    `KI-Einschätzung (Ampel ${AMPEL[r.ampel].label}): ${r.titel}`,
+    r.zusammenfassung,
+    r.vergleich ? `Vergleich mit ${r.vergleich_mit ? fmtDate(r.vergleich_mit.date) : "früher"}: ${r.vergleich}` : null,
+    ``,
+    `Kannst du dir das bitte ansehen? Die Einschätzung stammt aus der App und ist keine Diagnose.`,
+  ].filter((x) => x !== null).join("\n");
 }
 
 function AnswersView({ a }: { a: Answers }) {

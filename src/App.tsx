@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Session as AuthSession } from "@supabase/supabase-js";
-import { Horse, must, sb, useData } from "./lib/supabase";
-import { Img } from "./components/ui";
+import { fmtDate, Horse, isNetworkError, must, sb, storedSession, useData } from "./lib/supabase";
+import { askPersistentStorage, discardJob, flush, Job, onToast, startSync, usePending } from "./lib/offline";
+import { Img, Sheet } from "./components/ui";
+import SharedView, { shareTokenFromHash } from "./pages/SharedView";
 import Login from "./pages/Login";
 import HorseForm from "./pages/HorseForm";
 import Today from "./pages/Today";
@@ -22,11 +24,24 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 export default function App() {
+  const shareToken = shareTokenFromHash();
+  if (shareToken) return <SharedView token={shareToken} />;
+  return <AuthGate />;
+}
+
+function AuthGate() {
   const [session, setSession] = useState<AuthSession | null | undefined>(undefined);
   useEffect(() => {
-    sb.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    const load = () => sb.auth.getSession().then(({ data, error }) => {
+      // Offline kann das abgelaufene Zugangs-Token nicht erneuert werden. Dann mit der gespeicherten
+      // Anmeldung weiterarbeiten statt die Anmeldeseite zu zeigen.
+      if (!data.session && error && isNetworkError(error)) setSession(storedSession());
+      else setSession(data.session);
+    });
+    load();
+    const { data } = sb.auth.onAuthStateChange((e, s) => { if (e !== "INITIAL_SESSION") setSession(s); });
+    addEventListener("online", load);
+    return () => { data.subscription.unsubscribe(); removeEventListener("online", load); };
   }, []);
   if (session === undefined) return <div className="splash">Hufbuch</div>;
   if (!session) return <Login />;
@@ -39,6 +54,17 @@ function Main() {
   const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || "heute");
   const [settings, setSettings] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
+  const [toast, setToast] = useState<string | null>(null);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const pending = usePending();
+
+  useEffect(() => { askPersistentStorage(); return startSync(); }, []);
+  useEffect(() => onToast((m) => setToast(m)), []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
@@ -76,9 +102,17 @@ function Main() {
             <strong>{horse.name}</strong>
           )}
         </div>
-        <button className="icon-btn" onClick={() => setSettings(true)} aria-label="Einstellungen">⚙︎</button>
+        <div className="topbar-right">
+          {pending.length > 0 && (
+            <button className={`sync-pill ${pending.some((j) => j.error) ? "err" : ""}`} onClick={() => setQueueOpen(true)}>
+              ⟳ {pending.length} {pending.length === 1 ? "wartet" : "warten"}
+            </button>
+          )}
+          <button className="icon-btn" onClick={() => setSettings(true)} aria-label="Einstellungen">⚙︎</button>
+        </div>
       </header>
-      {!online && <div className="offline">Offline – Einträge lassen sich erst wieder mit Netz speichern.</div>}
+      {!online && <div className="offline">Offline – du kannst trotzdem eintragen. Alles wird übertragen, sobald wieder Netz da ist.</div>}
+      {toast && <div className="toast" role="status" onClick={() => setToast(null)}>{toast}</div>}
 
       <main className="page">
         {tab === "heute" && <Today horse={horse} go={setTab} />}
@@ -99,6 +133,8 @@ function Main() {
         ))}
       </nav>
 
+      {queueOpen && pending.length > 0 && <QueueSheet jobs={pending} online={online} onClose={() => setQueueOpen(false)} />}
+
       {settings && (
         <Settings
           horses={list}
@@ -109,5 +145,34 @@ function Main() {
         />
       )}
     </div>
+  );
+}
+
+function QueueSheet({ jobs, online, onClose }: { jobs: Job[]; online: boolean; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet title="Noch nicht übertragen" onClose={onClose} footer={
+      <button className="btn" disabled={!online || busy} onClick={async () => { setBusy(true); await flush(); setBusy(false); }}>
+        {!online ? "Wartet auf Netz" : busy ? "Wird übertragen …" : "Jetzt übertragen"}
+      </button>
+    }>
+      <p className="muted small">Diese Einträge sind sicher auf dem iPhone gespeichert und werden automatisch übertragen, sobald wieder Netz da ist. Die App muss dafür einmal geöffnet sein.</p>
+      {jobs.map((j) => (
+        <div key={j.id} className="card">
+          <div className="goal-head">
+            <strong>{j.label}</strong>
+            <span className="muted small">{fmtDate(j.preview?.date ?? new Date(j.createdAt).toISOString())}</span>
+          </div>
+          {j.preview?.text && <div className="small">{j.preview.text}</div>}
+          {j.photos.length > 0 && <div className="muted small">{j.photos.length} {j.photos.length === 1 ? "Foto" : "Fotos"}</div>}
+          {j.error && (
+            <>
+              <div className="error small">Konnte nicht übertragen werden: {j.error}</div>
+              <button className="link danger small" onClick={() => { if (confirm("Diesen Eintrag verwerfen? Er ist dann weg.")) void discardJob(j.id); }}>Verwerfen</button>
+            </>
+          )}
+        </div>
+      ))}
+    </Sheet>
   );
 }

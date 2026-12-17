@@ -9,6 +9,13 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   werden nach Aufnahmedatum einsortiert
 - **Gesundheit:** Tierarzt, Hufpflege (Schmied/selbst, Befund je Huf), Rechnungsscan mit Claude,
   Gewicht/Bauchumfang, Chat zur Historie, Musteranalyse (kein Ersatz für den Tierarzt)
+- **Teilen:** Huf-Checks, Haltungs-/Zahn-Checks, Hufpflege, Tierarzt-Einträge, Tagebuch und Huf-Vergleich
+  direkt übers iPhone-Teilen-Menü (Fotos + Text, z. B. WhatsApp) oder als Freigabelink (1/7/30 Tage,
+  256-Bit-Token nur hinter `#`, in der DB nur als SHA-256-Hash, jederzeit beendbar unter Einstellungen)
+- **Offline:** Einträge (Training, Notiz, Hufpflege, Tierarzt, Gewicht, Käufe) samt Fotos landen ohne Netz
+  in einer Warteschlange (IndexedDB) und werden automatisch übertragen; zuletzt gesehene Daten und Fotos
+  bleiben über den Service Worker lesbar. KI-Funktionen brauchen Netz.
+- **Huf-Vergleich:** zwei Huf-Fotos gleicher Perspektive nebeneinander oder per Schieberegler
 - **Ausgaben:** Käufe von Heu, Stroh, Pellets & Co. mit Menge, Einzel- und Gesamtpreis, Händler und
   optionalem Beleg, auch per Spracheingabe („Ansagen“, Claude füllt die Felder); Monatsbalken, Summen je Art mit Durchschnittspreis, Jahresgesamt inkl. Tierarzt
   und Hufpflege
@@ -19,6 +26,8 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 - Supabase (Projekt `hufbuch`, eu-central-1): Auth, Postgres mit Row Level Security, privater Storage-Bucket `media`
 - Edge Function `ai`: Rechnungsscan (Structured Output), Chat, Musteranalyse mit `claude-opus-5-5`
 - Edge Function `kauf`: liest einen diktierten Futter-/Einstreukauf in Formularfelder aus
+- Edge Function `freigabe` (verify_jwt = false): liefert eine Freigabe nur bei gültigem, nicht abgelaufenem Link,
+  Bild-Links 15 Minuten gültig. Migration `20261217130000_shares.sql`
 - Edge Function `immich` (vorbereitet, nicht deployt): Proxy zu Immich
 - Hosting: GitHub Pages über `.github/workflows/pages.yml`
 

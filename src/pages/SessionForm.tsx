@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { addPhotos, Exercise, Goal, Horse, must, refreshAll, sb, SessionEx, useData } from "../lib/supabase";
-import { updateSkillsAfterSession } from "../lib/progress";
+import { Exercise, Goal, Horse, isNetworkError, must, refreshAll, sb, SessionEx, useData } from "../lib/supabase";
+import { queuePhotos, saveEntry } from "../lib/offline";
 import { ErrorBox, Field, FilePick, PendingPhotos, Sheet, Stars } from "../components/ui";
 
 const TIMER_KEY = "hufbuch-timer";
@@ -79,7 +79,7 @@ export default function SessionForm({ horse, onClose, onDone }: { horse: Horse; 
       setSelected((s) => (s[ex.id] ? s : { ...s, [ex.id]: { exercise_id: ex.id, attempts: 10, successes: null, rating: null } }));
       setCustom("");
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(isNetworkError(e) ? "Ohne Netz lassen sich keine neuen Übungen anlegen. Schreib sie solange in die Notiz." : e instanceof Error ? e.message : String(e));
     }
   }
   const upd = (id: string, patch: Partial<SessionEx>) => setSelected((s) => ({ ...s, [id]: { ...s[id], ...patch } }));
@@ -89,21 +89,25 @@ export default function SessionForm({ horse, onClose, onDone }: { horse: Horse; 
     try {
       let dur = Number(minutes) || 0;
       if (timerStart) { dur = Math.max(1, Math.round((Date.now() - timerStart) / 60000)); }
-      const session = await must<{ id: string }>(sb.from("sessions").insert({
-        horse_id: horse.id, kind: "training", started_at: new Date(when).toISOString(),
-        duration_min: dur, mood, note: note || null,
-      }).select("id").single());
+      const id = crypto.randomUUID(), started_at = new Date(when).toISOString();
       const rows = Object.values(selected).map((x) => ({
-        session_id: session.id, exercise_id: x.exercise_id,
+        id: crypto.randomUUID(), session_id: id, exercise_id: x.exercise_id,
         attempts: x.successes == null ? null : x.attempts, successes: x.successes, rating: x.rating,
       }));
-      if (rows.length) await must(sb.from("session_exercises").insert(rows));
-      if (photos.length) await addPhotos(photos, horse.id, { type: "session", id: session.id });
+      const res = await saveEntry({
+        label: `Training · ${dur} Min.`, horseId: horse.id, skillsFor: horse.id,
+        ops: [
+          { table: "sessions", op: "insert", row: { id, horse_id: horse.id, kind: "training", started_at, duration_min: dur, mood, note: note || null } },
+          ...rows.map((row) => ({ table: "session_exercises", op: "insert" as const, row })),
+        ],
+        photos: await queuePhotos(photos, "fotos", { horseId: horse.id, refType: "session", refId: id }),
+        preview: { date: started_at, text: note || (rows.length ? `${rows.length} Übungen` : null) },
+      });
       localStorage.removeItem(TIMER_KEY);
-      const nowSafe = await updateSkillsAfterSession(horse.id);
       refreshAll();
-      const names = exercises.filter((e) => nowSafe.includes(e.id)).map((e) => e.name);
-      onDone?.(names.length ? `Training gespeichert. Neu sicher: ${names.join(", ")} 🎉` : "Training gespeichert.");
+      const names = exercises.filter((e) => res.newlySafe.includes(e.id)).map((e) => e.name);
+      onDone?.(res.status === "wartet" ? "Training auf dem iPhone gespeichert. Es wird übertragen, sobald wieder Netz da ist."
+        : names.length ? `Training gespeichert. Neu sicher: ${names.join(", ")} 🎉` : "Training gespeichert.");
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
