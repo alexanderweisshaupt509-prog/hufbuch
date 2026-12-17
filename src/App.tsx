@@ -14,11 +14,11 @@ import Expenses from "./pages/Expenses";
 export type Tab = "heute" | "training" | "tagebuch" | "gesundheit" | "ausgaben";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "heute", label: "Heute", icon: "☀︎" },
-  { id: "training", label: "Training", icon: "◎" },
-  { id: "tagebuch", label: "Tagebuch", icon: "✎" },
-  { id: "gesundheit", label: "Gesundheit", icon: "✚" },
-  { id: "ausgaben", label: "Ausgaben", icon: "€" },
+  { id: "heute", label: "Heute", icon: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5" },
+  { id: "training", label: "Training", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" },
+  { id: "tagebuch", label: "Tagebuch", icon: "M5 4h11l3 3v13H5zM9 10h7M9 14h7" },
+  { id: "gesundheit", label: "Gesundheit", icon: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" },
+  { id: "ausgaben", label: "Ausgaben", icon: "M17 6.5A6 6 0 1 0 17 17.5M4 10h9M4 14h9" },
 ];
 
 export default function App() {
@@ -91,7 +91,9 @@ function Main() {
       <nav className="tabbar">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
-            <span className="tab-icon" aria-hidden>{t.icon}</span>
+            <svg className="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={t.icon} />
+            </svg>
             <span>{t.label}</span>
           </button>
         ))}
