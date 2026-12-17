@@ -228,3 +228,52 @@ textarea { resize: vertical; }
 .login-logo { width: 84px; height: 84px; border-radius: 22px; margin: 0 auto; }
 .login .card { text-align: left; display: flex; flex-direction: column; gap: 4px; }
 .login-links { display: flex; justify-content: center; gap: 18px; }
+
+/* ---------- Huf-Check ---------- */
+.hoof-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 10px; }
+.hoof-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 14px; padding: 12px; text-align: left; font-size: 15px; border-left-width: 6px; }
+.hoof-cell.gruen { border-left-color: var(--green); }
+.hoof-cell.gelb { border-left-color: var(--amber); }
+.hoof-cell.rot { border-left-color: var(--red); background: var(--red-soft); }
+.hoof-cell.leer { border-left-color: var(--line); color: var(--muted); }
+.hoof-cell.pick { border-left-width: 1px; align-items: center; min-height: 52px; justify-content: center; }
+.hoof-cell.pick.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--line); vertical-align: middle; }
+.dot.gruen { background: var(--green); } .dot.gelb { background: var(--amber); } .dot.rot { background: var(--red); }
+.hoof-dots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tips { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.tips li { margin-bottom: 4px; }
+.tips-toggle { font-weight: 600; }
+.photo-slot { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px dashed var(--line); border-radius: 14px; padding: 10px; margin-bottom: 8px; }
+.photo-slot.done { border-style: solid; border-color: var(--green); }
+.slot-icon { flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
+.view-icon { width: 40px; height: 40px; }
+.slot-text { flex: 1; min-width: 0; }
+.slot-actions { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.slot-thumb { flex: none; width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.slot-prev { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.slot-prev .mini { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; }
+.check-row { display: flex; gap: 8px; align-items: center; font-size: 15px; margin: 4px 0 10px; }
+.ampel { display: flex; gap: 14px; align-items: center; border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
+.ampel.gruen { background: var(--green-soft); color: var(--green); }
+.ampel.gelb { background: var(--amber-soft); color: var(--amber); }
+.ampel.rot { background: var(--red-soft); color: var(--red); }
+.ampel-lights { display: flex; flex-direction: column; gap: 4px; background: #2b2218; padding: 6px; border-radius: 10px; flex: none; }
+.ampel-lights .l { width: 14px; height: 14px; border-radius: 50%; background: #4a4038; }
+.ampel.rot .l.rot { background: #e5483a; box-shadow: 0 0 8px #e5483a; }
+.ampel.gelb .l.gelb { background: #f0b03a; box-shadow: 0 0 8px #f0b03a; }
+.ampel.gruen .l.gruen { background: #4cb865; box-shadow: 0 0 8px #4cb865; }
+.ampel-label { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.ampel-title { font-size: 19px; font-weight: 700; color: var(--ink); line-height: 1.25; }
+.obs { padding-left: 18px; margin: 0; } .obs li { margin-bottom: 6px; } .obs li.hit { color: var(--amber); }
+.cause { border-top: 1px solid var(--line); padding: 8px 0; } .cause:first-of-type { border-top: none; }
+.badge.est-wahrscheinlich, .badge.urg-notfall { background: var(--red-soft); color: var(--red); }
+.badge.est-moeglich, .badge.urg-tierarzt { background: var(--amber-soft); color: var(--amber); }
+.badge.est-unwahrscheinlich, .badge.urg-beobachten { background: var(--green-soft); color: var(--green); }
+.badge { white-space: nowrap; }
+.compare { margin-bottom: 10px; }
+.compare-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.compare-img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; display: block; background: var(--accent-soft); }
+.search { width: 100%; margin: 6px 0; }
+details.card summary { cursor: pointer; color: var(--muted); }
+.sheet-body .card { margin-bottom: 10px; }
