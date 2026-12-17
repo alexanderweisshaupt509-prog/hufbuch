@@ -172,8 +172,8 @@ export function useSignedUrl(path: string | null | undefined) {
 
 // ---------- KI ----------
 
-export async function ai<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await sb.functions.invoke("ai", { body });
+export async function ai<T>(body: Record<string, unknown>, fn = "ai"): Promise<T> {
+  const { data, error } = await sb.functions.invoke(fn, { body });
   if (error) {
     // Fehlermeldung aus der Funktion lesen, falls vorhanden
     try {

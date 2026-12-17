@@ -287,3 +287,8 @@ details.card summary { cursor: pointer; color: var(--muted); }
 .purchase { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
 .purchase-icon { font-size: 26px; line-height: 1; flex: none; padding-top: 2px; }
 .purchase-main { flex: 1; min-width: 0; }
+.mic { display: flex; align-items: center; gap: 14px; width: 100%; border: 2px dashed var(--accent-2); background: var(--card); border-radius: var(--radius); padding: 16px; font-size: 16px; color: var(--accent); margin: 8px 0 12px; }
+.mic-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; font-size: 28px; flex: none; }
+.mic.on { border-style: solid; border-color: var(--red); color: var(--red); }
+.mic.on .mic-icon { background: var(--red-soft); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.12); } }

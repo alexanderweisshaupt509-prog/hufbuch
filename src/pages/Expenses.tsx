@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
-import { fmtDate, fmtEur, FeedPurchase, HealthRecord, HoofCare, Horse, must, refreshAll, sb, today, uploadFile, useData, useSignedUrl } from "../lib/supabase";
-import { Empty, ErrorBox, Field, FilePick, PendingPhotos, Sheet } from "../components/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ai, fmtDate, fmtEur, FeedPurchase, HealthRecord, HoofCare, Horse, must, refreshAll, sb, today, uploadFile, useData, useSignedUrl } from "../lib/supabase";
+import { Busy, Empty, ErrorBox, Field, FilePick, PendingPhotos, Sheet } from "../components/ui";
 
 export const ITEMS: Record<FeedPurchase["item"], { label: string; icon: string; units: string[] }> = {
   heu: { label: "Heu", icon: "🌾", units: ["Rundballen", "Quaderballen", "Kleinballen", "kg"] },
@@ -23,6 +23,8 @@ export default function Expenses({ horses }: { horses: Horse[] }) {
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [edit, setEdit] = useState<FeedPurchase | "new" | null>(null);
+  const [voice, setVoice] = useState(false);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [receipt, setReceipt] = useState<string | null>(null);
 
   const data = useData(async () => {
@@ -88,7 +90,10 @@ export default function Expenses({ horses }: { horses: Horse[] }) {
           </select>
         )}
       </div>
-      <button className="btn big" onClick={() => setEdit("new")}>＋ Kauf erfassen</button>
+      <div className="actions">
+        <button className="btn big" onClick={() => setVoice(true)}>🎤 Ansagen</button>
+        <button className="btn big secondary" onClick={() => { setPrefill(null); setEdit("new"); }}>＋ Eintippen</button>
+      </div>
       <ErrorBox error={data.error} />
 
       <div className="card">
@@ -163,7 +168,8 @@ export default function Expenses({ horses }: { horses: Horse[] }) {
         </div>
       ))}
 
-      {edit && <PurchaseForm horses={horses} record={edit === "new" ? undefined : edit} onClose={() => setEdit(null)} onSaved={(d) => setYear(Number(d.slice(0, 4)))} />}
+      {voice && <VoiceSheet onClose={() => setVoice(false)} onResult={(p) => { setVoice(false); setPrefill(p); setEdit("new"); }} />}
+      {edit && <PurchaseForm horses={horses} record={edit === "new" ? undefined : edit} prefill={edit === "new" ? prefill ?? undefined : undefined} onClose={() => { setEdit(null); setPrefill(null); }} onSaved={(d) => setYear(Number(d.slice(0, 4)))} />}
       {receipt && <ReceiptView path={receipt} onClose={() => setReceipt(null)} />}
     </>
   );
@@ -189,17 +195,100 @@ function ReceiptView({ path, onClose }: { path: string; onClose: () => void }) {
   );
 }
 
-function PurchaseForm({ horses, record, onClose, onSaved }: { horses: Horse[]; record?: FeedPurchase; onClose: () => void; onSaved: (date: string) => void }) {
+type Prefill = {
+  item: FeedPurchase["item"]; label: string | null; date: string | null; quantity: number | null; unit: string | null;
+  unit_price_eur: number | null; total_eur: number | null; supplier: string | null; notes: string | null; unklar: string | null;
+  text: string;
+};
+
+// Web Speech API: in Safari als webkitSpeechRecognition. In der Home-Bildschirm-App nicht immer verfügbar,
+// deshalb gibt es immer auch das Textfeld (Diktat über das Mikrofon der iPhone-Tastatur).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Rec = any;
+const SpeechRec: (new () => Rec) | undefined =
+  typeof window !== "undefined" ? ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as (new () => Rec) | undefined : undefined;
+
+function VoiceSheet({ onClose, onResult }: { onClose: () => void; onResult: (p: Prefill) => void }) {
+  const [text, setText] = useState("");
+  const [listening, setListening] = useState(false);
+  const [canListen, setCanListen] = useState(!!SpeechRec);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const rec = useRef<Rec>(null);
+  const base = useRef("");
+  const area = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => () => rec.current?.abort?.(), []);
+
+  function start() {
+    if (!SpeechRec) return;
+    setErr(null);
+    try {
+      const r = new SpeechRec();
+      r.lang = "de-DE"; r.continuous = true; r.interimResults = true;
+      base.current = text ? text.trimEnd() + " " : "";
+      r.onresult = (e: Rec) => {
+        let t = "";
+        for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+        setText(base.current + t);
+      };
+      r.onerror = (e: Rec) => {
+        setListening(false);
+        if (e.error === "no-speech" || e.error === "aborted") return;
+        setCanListen(false);
+        setErr("Die Spracherkennung ist hier nicht verfügbar. Tippe ins Textfeld und nutze das Mikrofon auf der Tastatur.");
+        area.current?.focus();
+      };
+      r.onend = () => setListening(false);
+      r.start();
+      rec.current = r; setListening(true);
+    } catch {
+      setCanListen(false); area.current?.focus();
+    }
+  }
+  function stop() { rec.current?.stop(); setListening(false); }
+
+  async function parse() {
+    stop();
+    setBusy(true); setErr(null);
+    try {
+      const { data: prev } = await sb.from("feed_purchases").select("supplier").not("supplier", "is", null).order("date", { ascending: false }).limit(100);
+      const suppliers = [...new Set((prev ?? []).map((p: { supplier: string | null }) => p.supplier).filter(Boolean))];
+      const r = await ai<Omit<Prefill, "text">>({ text, today: today(), suppliers }, "kauf");
+      onResult({ ...r, text });
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+
+  return (
+    <Sheet title="Kauf ansagen" onClose={onClose} footer={<button className="btn" disabled={busy || !text.trim()} onClick={parse}>{busy ? "Claude liest aus …" : "✨ Felder ausfüllen"}</button>}>
+      <p className="muted small">Sag einfach, was du gekauft hast, zum Beispiel: „Heute 6 Rundballen Heu bei Hof Maier, 42 Euro pro Ballen, 1. Schnitt.“ Claude füllt danach alle Felder aus, du prüfst und speicherst.</p>
+      {canListen && (
+        <button className={`mic ${listening ? "on" : ""}`} onClick={listening ? stop : start} aria-label={listening ? "Aufnahme beenden" : "Aufnahme starten"}>
+          <span className="mic-icon">🎤</span>
+          <span>{listening ? "Ich höre zu … tippen zum Beenden" : "Tippen und sprechen"}</span>
+        </button>
+      )}
+      <Field label={canListen ? "Erkannter Text (kannst du korrigieren)" : "Text"} hint={canListen ? undefined : "Tippe ins Feld und dann auf das Mikrofon unten rechts auf der Tastatur."}>
+        <textarea ref={area} rows={4} value={text} onChange={(e) => setText(e.target.value)} autoFocus={!canListen} placeholder="z. B. 10 Sack Pellets bei Raiffeisen für 8,90 das Stück" />
+      </Field>
+      <Busy on={busy}>Claude liest die Angaben aus …</Busy>
+      <ErrorBox error={err} />
+    </Sheet>
+  );
+}
+
+function PurchaseForm({ horses, record, prefill, onClose, onSaved }: { horses: Horse[]; record?: FeedPurchase; prefill?: Prefill; onClose: () => void; onSaved: (date: string) => void }) {
   const last = useData(() => must<FeedPurchase[]>(sb.from("feed_purchases").select("*").order("date", { ascending: false }).limit(50)), []);
-  const [item, setItem] = useState<FeedPurchase["item"]>(record?.item ?? "heu");
+  const src = record ?? prefill;
+  const [item, setItem] = useState<FeedPurchase["item"]>(src?.item ?? "heu");
   const [f, setF] = useState({
-    date: record?.date ?? today(), label: record?.label ?? "",
-    quantity: fmtNum(record?.quantity), unit: record?.unit ?? ITEMS[record?.item ?? "heu"].units[0],
-    unit_price: fmtPrice(record?.unit_price_eur), total: fmtPrice(record?.total_eur),
-    supplier: record?.supplier ?? "", horse_id: record?.horse_id ?? "", notes: record?.notes ?? "",
+    date: src?.date ?? today(), label: src?.label ?? "",
+    quantity: fmtNum(src?.quantity), unit: src?.unit ?? ITEMS[src?.item ?? "heu"].units[0],
+    unit_price: fmtPrice(src?.unit_price_eur), total: fmtPrice(src?.total_eur),
+    supplier: src?.supplier ?? "", horse_id: record?.horse_id ?? "", notes: src?.notes ?? "",
   });
   // Gesamtpreis wird aus Menge × Einzelpreis berechnet, bis er von Hand geändert wird.
-  const [totalManual, setTotalManual] = useState(!!record && record.unit_price_eur == null);
+  const [totalManual, setTotalManual] = useState(!!src && src.unit_price_eur == null && src.total_eur != null);
   const [photo, setPhoto] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -218,7 +307,7 @@ function PurchaseForm({ horses, record, onClose, onSaved }: { horses: Horse[]; r
   function pickItem(v: FeedPurchase["item"]) {
     setItem(v);
     // letzten Kauf dieser Art als Vorlage nehmen (Händler, Einheit, Preis)
-    const prev = !record && (last.data ?? []).find((p) => p.item === v);
+    const prev = !record && !prefill && (last.data ?? []).find((p) => p.item === v);
     if (prev) {
       const n = { ...f, unit: prev.unit ?? ITEMS[v].units[0], supplier: prev.supplier ?? f.supplier, unit_price: fmtPrice(prev.unit_price_eur) };
       if (!totalManual) n.total = calc(n.quantity, n.unit_price);
@@ -258,6 +347,12 @@ function PurchaseForm({ horses, record, onClose, onSaved }: { horses: Horse[]; r
 
   return (
     <Sheet title={record ? "Kauf bearbeiten" : "Kauf erfassen"} onClose={onClose} footer={<button className="btn" disabled={busy} onClick={save}>{busy ? "Speichert …" : "Speichern"}</button>}>
+      {prefill && (
+        <div className="note small">
+          ✨ Von Claude ausgefüllt aus: „{prefill.text}“. Bitte kurz prüfen.
+          {prefill.unklar && <><br /><strong>Hinweis:</strong> {prefill.unklar}</>}
+        </div>
+      )}
       <h3>Was?</h3>
       <div className="chips">
         {ITEM_KEYS.map((k) => (
