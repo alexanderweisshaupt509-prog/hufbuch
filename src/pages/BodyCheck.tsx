@@ -4,6 +4,7 @@ import {
 } from "../lib/supabase";
 import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, Segmented, Sheet } from "../components/ui";
 import { Choice } from "./HoofCheck";
+import ShareSheet from "../components/ShareSheet";
 import { Ampel, ANSPRECHPARTNER, CheckDef, CheckKind, CHECKS, CheckView } from "../../supabase/functions/ai/checks.ts";
 import { WissensEintrag, Wissensbereich } from "../../supabase/functions/ai/wissen.ts";
 
@@ -88,7 +89,7 @@ function Checks({ horse, def }: { horse: Horse; def: CheckDef }) {
         </div>
       ))}
       {newOpen && <NewCheck horse={horse} def={def} prev={list.find((c) => c.status === "fertig")} onClose={() => setNewOpen(false)} onDone={(c) => { setNewOpen(false); setOpen(c); }} />}
-      {open && <CheckResult def={def} check={list.find((x) => x.id === open.id) ?? open} onClose={() => setOpen(null)} />}
+      {open && <CheckResult horse={horse} def={def} check={list.find((x) => x.id === open.id) ?? open} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -209,7 +210,7 @@ function Slot({ view, file, prevId, onFile, onRemove }: { view: CheckView; file?
 
 // ---------- Ergebnis ----------
 
-function CheckResult({ def, check, onClose }: { def: CheckDef; check: BodyCheckRow; onClose: () => void }) {
+function CheckResult({ horse, def, check, onClose }: { horse: Horse; def: CheckDef; check: BodyCheckRow; onClose: () => void }) {
   const media = useData(() => must<Media[]>(sb.from("media").select("*").eq("ref_type", "body_check").eq("ref_id", check.id).order("created_at")), [check.id]);
   const prevId = check.result?.vergleich_mit?.id;
   const prevMedia = useData(async () => prevId ? must<Media[]>(sb.from("media").select("*").eq("ref_type", "body_check").eq("ref_id", prevId)) : [], [prevId]);
@@ -217,6 +218,7 @@ function CheckResult({ def, check, onClose }: { def: CheckDef; check: BodyCheckR
   const [err, setErr] = useState<string | null>(null);
   const [wissen, setWissen] = useState<WissensEintrag | null>(null);
   const [lb, setLb] = useState<Media | null>(null);
+  const [share, setShare] = useState(false);
   const r = check.result;
   const who = r ? ANSPRECHPARTNER[r.ansprechpartner] ?? r.ansprechpartner : "";
 
@@ -257,6 +259,7 @@ function CheckResult({ def, check, onClose }: { def: CheckDef; check: BodyCheckR
           <p>{r.zusammenfassung}</p>
           {r.regel_hinweis && <div className="warn small">{r.regel_hinweis}</div>}
           {!r.bildqualitaet.ausreichend && <div className="warn small"><strong>Fotos nur eingeschränkt beurteilbar.</strong> {r.bildqualitaet.hinweise.join(" ")}</div>}
+          <button className="btn secondary share-btn" onClick={() => setShare(true)}>📤 An Tierarzt senden</button>
           {r.kennzahlen?.length > 0 && (
             <div className="card">
               <h3>Einschätzung</h3>
@@ -307,6 +310,20 @@ function CheckResult({ def, check, onClose }: { def: CheckDef; check: BodyCheckR
       <button className="link danger" onClick={del}>Check löschen</button>
       {wissen && <WissenSheet b={def.wissen} e={wissen} onClose={() => setWissen(null)} />}
       {lb && <Lightbox media={lb} onClose={() => setLb(null)} />}
+      {share && r && (
+        <ShareSheet horse={horse} title={`${def.title} · ${fmtDate(check.date)}`} onClose={() => setShare(false)}
+          paths={(media.data ?? []).map((m) => m.path)}
+          text={[
+            `Hallo, hier ein Update zu ${horse.name}${horse.breed ? ` (${horse.breed})` : ""}: ${def.title} vom ${fmtDate(check.date)}.`,
+            ``,
+            `KI-Einschätzung (Ampel ${AMPEL[r.ampel].label}): ${r.titel}`,
+            r.zusammenfassung,
+            ...(r.kennzahlen?.length ? [r.kennzahlen.map((k) => `${k.name}: ${k.wert}`).join(", ")] : []),
+            ...(r.vergleich ? [`Vergleich mit ${r.vergleich_mit ? fmtDate(r.vergleich_mit.date) : "früher"}: ${r.vergleich}`] : []),
+            ``,
+            `Kannst du dir das bitte ansehen? Die Einschätzung stammt aus der App und ist keine Diagnose.`,
+          ].join("\n")} />
+      )}
     </Sheet>
   );
 }

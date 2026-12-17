@@ -32,6 +32,31 @@ export default defineConfig({
       workbox: {
         navigateFallback: `${base}index.html`,
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        runtimeCaching: [
+          {
+            // Zuletzt geladene Daten offline weiter anzeigen (immer erst Netz, ohne Netz der letzte Stand).
+            urlPattern: ({ url, request }) => url.hostname.endsWith(".supabase.co") && url.pathname.startsWith("/rest/v1/") && request.method === "GET",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "hufbuch-daten",
+              expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] },
+              matchOptions: { ignoreVary: true },
+            },
+          },
+          {
+            // Fotos: jede Datei hat einen eigenen, unveränderlichen Pfad. Der signierte Teil der Adresse
+            // ändert sich, deshalb ohne Query-String vergleichen.
+            urlPattern: ({ url }) => url.hostname.endsWith(".supabase.co") && url.pathname.startsWith("/storage/v1/object/sign/"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "hufbuch-fotos",
+              expiration: { maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 60, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+              matchOptions: { ignoreSearch: true },
+            },
+          },
+        ],
       },
     }),
   ],

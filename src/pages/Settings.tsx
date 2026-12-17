@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Horse, sb } from "../lib/supabase";
+import { clearUrlCache, fmtDate, Horse, sb, useData } from "../lib/supabase";
+import { loadShares, revokeShare } from "../lib/share";
+import { clearQueue, pendingJobs } from "../lib/offline";
 import { ErrorBox, Field, Img, Sheet } from "../components/ui";
 import HorseForm from "./HorseForm";
 
@@ -17,6 +19,16 @@ export default function Settings({ horses, current, onClose, onSelect, reload }:
     setErr(null); setMsg(null);
     const { error } = await sb.auth.updateUser({ password: pw });
     if (error) setErr(error.message); else { setMsg("Passwort geändert."); setPw(""); }
+  }
+
+  async function logout() {
+    const waiting = (await pendingJobs()).length;
+    if (waiting && !confirm(`${waiting} Einträge sind noch nicht übertragen und gehen beim Abmelden verloren. Trotzdem abmelden?`)) return;
+    await sb.auth.signOut();
+    // Offline-Kopien der Daten und Fotos vom Gerät entfernen
+    await clearQueue();
+    clearUrlCache();
+    if ("caches" in window) for (const k of await caches.keys()) if (k.startsWith("hufbuch-")) await caches.delete(k);
   }
 
   return (
@@ -37,13 +49,15 @@ export default function Settings({ horses, current, onClose, onSelect, reload }:
         <h3>Auf dem iPhone installieren</h3>
         <p className="muted small">In Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet das Hufbuch wie eine App, auch mit mobilen Daten.</p>
 
+        <SharesList horses={horses} />
+
         <h3>Konto</h3>
         <p className="muted small">Angemeldet als {email}</p>
         <Field label="Neues Passwort"><input type="password" autoComplete="new-password" minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
         <button className="btn secondary" disabled={pw.length < 8} onClick={changePw}>Passwort ändern</button>
         {msg && <div className="note">{msg}</div>}
         <ErrorBox error={err} />
-        <button className="btn danger-btn" onClick={() => sb.auth.signOut()}>Abmelden</button>
+        <button className="btn danger-btn" onClick={logout}>Abmelden</button>
         <p className="muted small center">Hufbuch · Version {__APP_VERSION__}</p>
       </Sheet>
       {edit && (
@@ -53,6 +67,32 @@ export default function Settings({ horses, current, onClose, onSelect, reload }:
           onSaved={(h) => { reload(); if (edit === "new") onSelect(h.id); }}
         />
       )}
+    </>
+  );
+}
+
+function SharesList({ horses }: { horses: Horse[] }) {
+  const list = useData(loadShares, []);
+  const [showOld, setShowOld] = useState(false);
+  const now = Date.now();
+  const active = (list.data ?? []).filter((s) => !s.revoked_at && new Date(s.expires_at).getTime() > now);
+  const old = (list.data ?? []).filter((s) => !active.includes(s));
+  const name = (id: string) => horses.find((h) => h.id === id)?.name ?? "";
+  return (
+    <>
+      <h3>Freigabelinks</h3>
+      {list.error && <div className="muted small">Ohne Netz nicht verfügbar.</div>}
+      {!list.error && active.length === 0 && <p className="muted small">Keine aktiven Links. Teilen geht bei Huf-Checks, Hufpflege, Tierarzt-Einträgen, im Tagebuch und im Huf-Vergleich.</p>}
+      {active.map((s) => (
+        <div key={s.id} className="due-row share-row">
+          <span><strong>{s.title}</strong><br /><span className="muted small">{name(s.horse_id)} · bis {fmtDate(s.expires_at)} · {s.views === 0 ? "noch nicht geöffnet" : `${s.views}× geöffnet, zuletzt ${fmtDate(s.last_viewed_at)}`}</span></span>
+          <button className="link danger small" onClick={async () => { if (confirm("Link beenden? Er funktioniert danach sofort nicht mehr.")) { await revokeShare(s.id); list.reload(); } }}>Beenden</button>
+        </div>
+      ))}
+      {old.length > 0 && <button className="link small" onClick={() => setShowOld(!showOld)}>{showOld ? "Abgelaufene ausblenden" : `${old.length} abgelaufene oder beendete anzeigen`}</button>}
+      {showOld && old.map((s) => (
+        <div key={s.id} className="due-row dim"><span>{s.title}<br /><span className="muted small">{s.revoked_at ? `beendet ${fmtDate(s.revoked_at)}` : `abgelaufen ${fmtDate(s.expires_at)}`} · {s.views}× geöffnet</span></span></div>
+      ))}
     </>
   );
 }

@@ -5,6 +5,9 @@ import {
 } from "../lib/supabase";
 import HoofCheckPanel, { HOOF_NAMES, HoofKey, useHoofStatus } from "./HoofCheck";
 import BodyCheckPanel, { useBodyChecks } from "./BodyCheck";
+import { queuePhotos, saveEntry } from "../lib/offline";
+import ShareSheet from "../components/ShareSheet";
+import HoofCompare from "./HoofCompare";
 import { Busy, Empty, ErrorBox, Field, FilePick, HorseshoeIcon, MediaStrip, PendingPhotos, Segmented, Sheet } from "../components/ui";
 
 type Seg = "uebersicht" | "tierarzt" | "huf" | "hufcheck" | "rechnungen" | "gewicht" | "fragen";
@@ -143,6 +146,7 @@ function HoofStatusCard({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {
 function VetList({ horse }: { horse: Horse }) {
   const list = useData(() => must<HealthRecord[]>(sb.from("health_records").select("*").eq("horse_id", horse.id).order("date", { ascending: false })), [horse.id]);
   const [edit, setEdit] = useState<HealthRecord | "new" | null>(null);
+  const [share, setShare] = useState<HealthRecord | null>(null);
   return (
     <>
       <button className="btn secondary" onClick={() => setEdit("new")}>＋ Eintrag</button>
@@ -160,11 +164,41 @@ function VetList({ horse }: { horse: Horse }) {
           {!!h.medications?.length && <p><strong>Medikamente:</strong> {h.medications.map((m) => [m.name, m.dosis, m.dauer].filter(Boolean).join(" ")).join("; ")}</p>}
           {h.next_date && <div className="muted small">Kontrolle: {fmtDate(h.next_date)}</div>}
           {h.invoice_id && <div className="muted small">📄 aus Rechnung</div>}
+          <button className="link small" onClick={(e) => { e.stopPropagation(); setShare(h); }}>📤 Teilen</button>
         </div>
       ))}
       {edit && <VetForm horse={horse} record={edit === "new" ? undefined : edit} onClose={() => setEdit(null)} />}
+      {share && <ShareSheet horse={horse} title={`${HEALTH_TYPES[share.type] ?? share.type} · ${fmtDate(share.date)}`} text={vetText(horse, share)} paths={[]} onClose={() => setShare(null)} />}
     </>
   );
+}
+
+function vetText(horse: Horse, h: HealthRecord) {
+  return [
+    `Hallo, hier die Angaben zu ${horse.name}${horse.breed ? ` (${horse.breed})` : ""}:`,
+    ``,
+    `${HEALTH_TYPES[h.type] ?? h.type} am ${fmtDate(h.date)}${h.reason ? ` · ${h.reason}` : ""}`,
+    [h.practice, h.vet].filter(Boolean).join(", ") || null,
+    h.diagnosis ? `Befund: ${h.diagnosis}` : null,
+    h.treatment ? `Maßnahmen: ${h.treatment}` : null,
+    h.medications?.length ? `Medikamente: ${h.medications.map((m) => [m.name, m.dosis, m.dauer].filter(Boolean).join(" ")).join("; ")}` : null,
+    h.next_date ? `Kontrolle: ${fmtDate(h.next_date)}` : null,
+    h.notes ? `Notiz: ${h.notes}` : null,
+  ].filter((x) => x !== null).join("\n");
+}
+
+function hoofText(horse: Horse, h: HoofCare) {
+  const who = h.done_by === "selbst" ? "selbst" : h.farrier_name || (h.done_by === "schmied" ? "Hufschmied" : "Hufpfleger");
+  return [
+    `Hallo, hier die letzte Hufpflege von ${horse.name}${horse.breed ? ` (${horse.breed})` : ""}:`,
+    ``,
+    `${fmtDate(h.date)} · ${who}`,
+    h.measures?.length ? `Gemacht: ${h.measures.join(", ")}` : null,
+    ...([["Vorne links", h.finding_vl], ["Vorne rechts", h.finding_vr], ["Hinten links", h.finding_hl], ["Hinten rechts", h.finding_hr]] as const)
+      .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`),
+    h.notes ? `Notiz: ${h.notes}` : null,
+    h.next_date ? `Nächster Termin: ${fmtDate(h.next_date)}` : null,
+  ].filter((x) => x !== null).join("\n");
 }
 
 function medsToText(m: HealthRecord["medications"]) {
@@ -199,8 +233,10 @@ export function VetForm({ horse, record, prefill, invoiceId, onClose, onSaved }:
         cost_eur: f.cost ? Number(f.cost.replace(",", ".")) : null, next_date: f.next_date || null, notes: f.notes || null,
         ...(invoiceId ? { invoice_id: invoiceId } : {}),
       };
-      if (record) await must(sb.from("health_records").update(row).eq("id", record.id));
-      else await must(sb.from("health_records").insert(row));
+      await saveEntry({
+        label: `Tierarzt · ${HEALTH_TYPES[f.type] ?? f.type}`, horseId: horse.id, photos: [],
+        ops: [{ table: "health_records", op: record ? "update" : "insert", row: { id: record?.id ?? crypto.randomUUID(), ...row } }],
+      });
       refreshAll(); onSaved?.(); onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -245,9 +281,15 @@ export function VetForm({ horse, record, prefill, invoiceId, onClose, onSaved }:
 function HoofList({ horse }: { horse: Horse }) {
   const list = useData(() => must<HoofCare[]>(sb.from("hoof_care").select("*").eq("horse_id", horse.id).order("date", { ascending: false })), [horse.id]);
   const [edit, setEdit] = useState<HoofCare | "new" | null>(null);
+  const [share, setShare] = useState<HoofCare | null>(null);
+  const [compare, setCompare] = useState(false);
+  const shareMedia = useData(async () => share ? must<{ path: string }[]>(sb.from("media").select("path").eq("ref_type", "hoof").eq("ref_id", share.id).order("taken_at")) : [], [share?.id]);
   return (
     <>
-      <button className="btn secondary" onClick={() => setEdit("new")}>＋ Hufpflege</button>
+      <div className="btn-row">
+        <button className="btn secondary" onClick={() => setEdit("new")}>＋ Hufpflege</button>
+        <button className="btn secondary" onClick={() => setCompare(true)}>⇆ Fotos vergleichen</button>
+      </div>
       <ErrorBox error={list.error} />
       {list.data?.length === 0 && <Empty>Noch keine Hufpflege eingetragen. Intervall: alle {horse.hoof_interval_weeks} Wochen.</Empty>}
       {list.data?.map((h) => (
@@ -260,9 +302,12 @@ function HoofList({ horse }: { horse: Horse }) {
           {[["VL", h.finding_vl], ["VR", h.finding_vr], ["HL", h.finding_hl], ["HR", h.finding_hr]].filter(([, v]) => v).map(([k, v]) => <div key={k} className="small"><strong>{k}:</strong> {v}</div>)}
           {h.notes && <p>{h.notes}</p>}
           <MediaStrip refType="hoof" refId={h.id} />
+          <button className="link small" onClick={(e) => { e.stopPropagation(); setShare(h); }}>📤 Teilen</button>
         </div>
       ))}
       {edit && <HoofForm horse={horse} record={edit === "new" ? undefined : edit} onClose={() => setEdit(null)} />}
+      {share && shareMedia.data && <ShareSheet horse={horse} title={`Hufpflege · ${fmtDate(share.date)}`} text={hoofText(horse, share)} paths={shareMedia.data.map((m) => m.path)} onClose={() => setShare(null)} />}
+      {compare && <Sheet title="Huf-Fotos vergleichen" onClose={() => setCompare(false)}><HoofCompare horse={horse} /></Sheet>}
     </>
   );
 }
@@ -294,10 +339,13 @@ export function HoofForm({ horse, record, prefill, invoiceId, onClose, onSaved }
         next_date: f.next_date || addDays(f.date, horse.hoof_interval_weeks * 7), notes: f.notes || null,
         ...(invoiceId ? { invoice_id: invoiceId } : {}),
       };
-      const saved = record
-        ? await must<HoofCare>(sb.from("hoof_care").update(row).eq("id", record.id).select().single())
-        : await must<HoofCare>(sb.from("hoof_care").insert(row).select().single());
-      if (photos.length) await addPhotos(photos, horse.id, { type: "hoof", id: saved.id });
+      const id = record?.id ?? crypto.randomUUID();
+      await saveEntry({
+        label: "Hufpflege", horseId: horse.id,
+        ops: [{ table: "hoof_care", op: record ? "update" : "insert", row: { id, ...row } }],
+        photos: await queuePhotos(photos, "fotos", { horseId: horse.id, refType: "hoof", refId: id }),
+        preview: { date: f.date + "T12:00:00", text: measures.join(", ") || null },
+      });
       refreshAll(); onSaved?.(); onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -493,8 +541,13 @@ function Weights({ horse }: { horse: Horse }) {
     if (!f.weight && !f.girth) { setErr("Gewicht oder Bauchumfang eintragen."); return; }
     setErr(null);
     try {
-      await must(sb.from("weights").insert({ horse_id: horse.id, date: f.date, weight_kg: f.weight ? Number(f.weight.replace(",", ".")) : null, girth_cm: f.girth ? Number(f.girth.replace(",", ".")) : null, note: f.note || null }));
-      if (f.weight) await sb.from("horses").update({ weight_kg: Number(f.weight.replace(",", ".")) }).eq("id", horse.id);
+      await saveEntry({
+        label: "Messung", horseId: horse.id, photos: [],
+        ops: [
+          { table: "weights", op: "insert", row: { id: crypto.randomUUID(), horse_id: horse.id, date: f.date, weight_kg: f.weight ? Number(f.weight.replace(",", ".")) : null, girth_cm: f.girth ? Number(f.girth.replace(",", ".")) : null, note: f.note || null } },
+          ...(f.weight ? [{ table: "horses", op: "update" as const, row: { id: horse.id, weight_kg: Number(f.weight.replace(",", ".")) } }] : []),
+        ],
+      });
       setF({ date: today(), weight: "", girth: "", note: "" }); refreshAll();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }

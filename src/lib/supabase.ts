@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type Session as AuthSession } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState } from "react";
 
 // Öffentliche Werte: Der Publishable Key darf im Browser stehen, der Schutz kommt über Login + Row Level Security.
@@ -99,9 +99,29 @@ export async function must<T = unknown>(p: PromiseLike<{ data: any; error: { mes
   return data as T;
 }
 
+const AUTH_KEY = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;
+
+/** Zuletzt gespeicherte Anmeldung direkt aus dem Gerätespeicher. Offline kann Supabase ein abgelaufenes
+ *  Zugangs-Token nicht erneuern und meldet dann „keine Sitzung“. Die App bleibt trotzdem benutzbar:
+ *  Lesen kommt aus dem Offline-Speicher, Schreiben landet in der Warteschlange (lib/offline.ts). */
+export function storedSession(): AuthSession | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(AUTH_KEY) ?? "null");
+    return s?.user?.id && s?.refresh_token ? (s as AuthSession) : null;
+  } catch { return null; }
+}
+
+/** Typische Fehlermeldungen, wenn das Netz fehlt (Safari: „Load failed“, Chrome: „Failed to fetch“). */
+export function isNetworkError(e: unknown) {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  const name = (e as { name?: string })?.name ?? "";
+  const msg = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  return name === "AuthRetryableFetchError" || /failed to fetch|load failed|networkerror|network request failed|internet connection|timed out|abort/i.test(msg);
+}
+
 export async function userId() {
   const { data } = await sb.auth.getSession();
-  const id = data.session?.user.id;
+  const id = data.session?.user.id ?? storedSession()?.user.id;
   if (!id) throw new Error("Nicht angemeldet");
   return id;
 }
@@ -149,13 +169,27 @@ export async function addPhotos(files: File[], horseId: string, ref?: { type: st
   }
 }
 
-const urlCache = new Map<string, { url: string; exp: number }>();
+// Signierte Bild-Links werden auf dem Gerät gemerkt. Offline liefert der Service Worker das Bild
+// dann aus dem Zwischenspeicher, auch wenn der Link selbst schon abgelaufen ist.
+const URL_KEY = "hufbuch-bildlinks";
+const urlCache = new Map<string, { url: string; exp: number }>(
+  (() => { try { return JSON.parse(localStorage.getItem(URL_KEY) ?? "[]"); } catch { return []; } })(),
+);
+function persistUrls() {
+  try { localStorage.setItem(URL_KEY, JSON.stringify([...urlCache].slice(-600))); } catch { /* Speicher voll: egal */ }
+}
+export function clearUrlCache() { urlCache.clear(); localStorage.removeItem(URL_KEY); }
 export async function signedUrl(path: string): Promise<string> {
   const hit = urlCache.get(path);
   if (hit && hit.exp > Date.now()) return hit.url;
   const { data, error } = await sb.storage.from("media").createSignedUrl(path, 60 * 60 * 6);
-  if (error || !data) throw new Error(error?.message ?? "Keine URL");
+  if (error || !data) {
+    if (hit && isNetworkError(error ?? new Error("offline"))) return hit.url;
+    throw new Error(error?.message ?? "Keine URL");
+  }
+  urlCache.delete(path);
   urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 1000 * 60 * 60 * 5 });
+  persistUrls();
   return data.signedUrl;
 }
 

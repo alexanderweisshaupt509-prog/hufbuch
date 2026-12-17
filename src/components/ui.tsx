@@ -65,7 +65,7 @@ export function Empty({ children }: { children: ReactNode }) {
 export function Img({ path, alt = "", className, onClick }: { path: string | null | undefined; alt?: string; className?: string; onClick?: () => void }) {
   const url = useSignedUrl(path);
   if (!url) return <div className={`img-ph ${className ?? ""}`} onClick={onClick} />;
-  return <img src={url} alt={alt} className={className} loading="lazy" onClick={onClick} />;
+  return <img src={url} alt={alt} className={className} loading="lazy" crossOrigin="anonymous" onClick={onClick} />;
 }
 
 /** Dateiauswahl: auf dem iPhone bietet das Fotomediathek, Kamera und Dateien an. */
@@ -119,7 +119,7 @@ export function Lightbox({ media, onClose }: { media: Media; onClose: () => void
   }
   return (
     <div className="lightbox" onClick={onClose}>
-      {url && <img src={url} alt="" />}
+      {url && <img src={url} alt="" crossOrigin="anonymous" />}
       <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
         <span>{fmtDate(media.taken_at ?? media.created_at)}</span>
         <button className="link danger" disabled={busy} onClick={del}>Löschen</button>

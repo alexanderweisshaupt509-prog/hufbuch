@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { addPhotos, fmtEur, HealthRecord, HoofCare, Horse, Media, must, refreshAll, sb, Session, useData } from "../lib/supabase";
+import ShareSheet from "../components/ShareSheet";
+import { Job, queuePhotos, saveEntry, usePending } from "../lib/offline";
 import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, MediaStrip, PendingPhotos, Segmented, Sheet } from "../components/ui";
 
 type Filter = "alle" | "training" | "notiz" | "gesundheit" | "fotos";
@@ -14,6 +16,7 @@ export default function Diary({ horse }: { horse: Horse }) {
   const [note, setNote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const pending = usePending().filter((j) => j.horseId === horse.id && j.preview);
 
   const data = useData(async () => {
     const [sessions, health, hoof, media] = await Promise.all([
@@ -70,8 +73,9 @@ export default function Diary({ horse }: { horse: Horse }) {
       ]} />
       {filter === "fotos" ? <Gallery media={data.data?.media ?? []} /> : (
         <div className="feed">
+          {filter === "alle" && pending.map((j) => <PendingItem key={j.id} job={j} />)}
           {items.length === 0 && !data.loading && <Empty>Noch keine Einträge. Starte mit einem Training, einer Notiz oder alten Fotos.</Empty>}
-          {items.map((i) => <FeedItem key={i.kind + (i.kind === "photos" ? i.date : i.kind === "session" ? i.s.id : i.h.id)} item={i} />)}
+          {items.map((i) => <FeedItem key={i.kind + (i.kind === "photos" ? i.date : i.kind === "session" ? i.s.id : i.h.id)} item={i} horse={horse} />)}
         </div>
       )}
       {note && <NoteForm horse={horse} onClose={() => setNote(false)} />}
@@ -79,7 +83,8 @@ export default function Diary({ horse }: { horse: Horse }) {
   );
 }
 
-function FeedItem({ item }: { item: Item }) {
+function FeedItem({ item, horse }: { item: Item; horse: Horse }) {
+  const [share, setShare] = useState(false);
   const day = new Date(item.date).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "long", year: "numeric" });
   if (item.kind === "session") {
     const s = item.s;
@@ -90,7 +95,11 @@ function FeedItem({ item }: { item: Item }) {
         {s.kind === "training" && !!s.session_exercises?.length && <div className="muted small">{s.session_exercises.length} Übungen</div>}
         {s.note && <p className="pre">{s.note}</p>}
         <MediaStrip refType="session" refId={s.id} />
-        {s.kind === "notiz" && <button className="link danger small" onClick={async () => { if (confirm("Eintrag löschen?")) { await must(sb.from("sessions").delete().eq("id", s.id)); refreshAll(); } }}>Löschen</button>}
+        <div className="feed-actions">
+          <button className="link small" onClick={() => setShare(true)}>📤 Teilen</button>
+          {s.kind === "notiz" && <button className="link danger small" onClick={async () => { if (confirm("Eintrag löschen?")) { await must(sb.from("sessions").delete().eq("id", s.id)); refreshAll(); } }}>Löschen</button>}
+        </div>
+        {share && <SessionShare horse={horse} s={s} day={day} onClose={() => setShare(false)} />}
       </div>
     );
   }
@@ -124,6 +133,34 @@ function FeedItem({ item }: { item: Item }) {
   );
 }
 
+function SessionShare({ horse, s, day, onClose }: { horse: Horse; s: Session; day: string; onClose: () => void }) {
+  const media = useData(() => must<Media[]>(sb.from("media").select("*").eq("ref_type", "session").eq("ref_id", s.id).order("taken_at")), [s.id]);
+  const what = s.kind === "training" ? `Training (${s.duration_min ?? 0} Min.)` : "Tagebuch";
+  const text = [`Hallo, hier ein Update zu ${horse.name} vom ${day}:`, ``, s.note ?? what].join("\n");
+  return <ShareSheet horse={horse} title={`${what} · ${day}`} text={text} paths={(media.data ?? []).map((m) => m.path)} onClose={onClose} />;
+}
+
+/** Eintrag, der noch auf dem iPhone wartet und noch nicht übertragen ist. */
+function PendingItem({ job }: { job: Job }) {
+  const [urls, setUrls] = useState<string[]>([]);
+  useEffect(() => {
+    const u = job.photos.filter((p) => p.media).map((p) => URL.createObjectURL(p.blob));
+    setUrls(u);
+    return () => u.forEach(URL.revokeObjectURL);
+  }, [job]);
+  const day = new Date(job.preview!.date).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "long", year: "numeric" });
+  return (
+    <div className="card feed-item pending">
+      <div className="feed-meta"><span className="dot pending" />{day}</div>
+      <div className="pending-tag small">⟳ Wird übertragen, sobald Netz da ist</div>
+      <strong>{job.label}</strong>
+      {job.preview?.text && <p className="pre">{job.preview.text}</p>}
+      {urls.length > 0 && <div className="thumbs">{urls.map((u) => <div key={u} className="thumb"><img src={u} alt="" /></div>)}</div>}
+      {job.error && <div className="error small">{job.error}</div>}
+    </div>
+  );
+}
+
 function PhotoGrid({ media }: { media: Media[] }) {
   const [open, setOpen] = useState<Media | null>(null);
   return (
@@ -153,8 +190,13 @@ function NoteForm({ horse, onClose }: { horse: Horse; onClose: () => void }) {
     if (!text.trim() && !photos.length) { setErr("Bitte Text oder Fotos hinzufügen."); return; }
     setBusy(true); setErr(null);
     try {
-      const s = await must<{ id: string }>(sb.from("sessions").insert({ horse_id: horse.id, kind: "notiz", started_at: new Date(date).toISOString(), duration_min: 0, note: text || null, mood }).select("id").single());
-      if (photos.length) await addPhotos(photos, horse.id, { type: "session", id: s.id });
+      const id = crypto.randomUUID(), started_at = new Date(date).toISOString();
+      await saveEntry({
+        label: "Tagebuch-Notiz", horseId: horse.id,
+        ops: [{ table: "sessions", op: "insert", row: { id, horse_id: horse.id, kind: "notiz", started_at, duration_min: 0, note: text || null, mood } }],
+        photos: await queuePhotos(photos, "fotos", { horseId: horse.id, refType: "session", refId: id }),
+        preview: { date: started_at, text: text || null },
+      });
       refreshAll(); onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }

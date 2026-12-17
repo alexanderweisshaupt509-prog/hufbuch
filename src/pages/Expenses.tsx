@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ai, fmtDate, fmtEur, FeedPurchase, HealthRecord, HoofCare, Horse, must, refreshAll, sb, today, uploadFile, useData, useSignedUrl } from "../lib/supabase";
 import { Busy, Empty, ErrorBox, Field, FilePick, PendingPhotos, Sheet } from "../components/ui";
+import { queuePhotos, saveEntry } from "../lib/offline";
 
 export const ITEMS: Record<FeedPurchase["item"], { label: string; icon: string; units: string[] }> = {
   heu: { label: "Heu", icon: "🌾", units: ["Rundballen", "Quaderballen", "Kleinballen", "kg"] },
@@ -325,16 +326,18 @@ function PurchaseForm({ horses, record, prefill, onClose, onSaved }: { horses: H
     if ((quantity != null && isNaN(quantity)) || (unitPrice != null && isNaN(unitPrice))) { setErr("Menge oder Preis ist keine Zahl."); return; }
     setBusy(true);
     try {
-      let receipt_path = record?.receipt_path ?? null;
-      if (photo[0]) receipt_path = (await uploadFile(photo[0], "belege")).path;
+      const receipt = await queuePhotos(photo.slice(0, 1), "belege", null);
+      const receipt_path = receipt[0]?.path ?? record?.receipt_path ?? null;
       const row = {
         date: f.date, item, label: item === "sonstiges" ? f.label || null : null,
         quantity, unit: quantity != null ? f.unit : null, unit_price_eur: unitPrice, total_eur: total,
         supplier: f.supplier.trim() || null, horse_id: f.horse_id || null, notes: f.notes.trim() || null, receipt_path,
       };
-      if (record) await must(sb.from("feed_purchases").update(row).eq("id", record.id));
-      else await must(sb.from("feed_purchases").insert(row));
-      if (photo[0] && record?.receipt_path) await sb.storage.from("media").remove([record.receipt_path]);
+      const res = await saveEntry({
+        label: `Kauf · ${ITEMS[item].label}`, horseId: f.horse_id || null, photos: receipt,
+        ops: [{ table: "feed_purchases", op: record ? "update" : "insert", row: { id: record?.id ?? crypto.randomUUID(), ...row } }],
+      });
+      if (res.status === "gespeichert" && photo[0] && record?.receipt_path) await sb.storage.from("media").remove([record.receipt_path]);
       refreshAll(); onSaved(f.date); onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
