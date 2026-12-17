@@ -4,6 +4,7 @@ import {
   must, refreshAll, sb, today, uploadFile, useData, useSignedUrl, Weight,
 } from "../lib/supabase";
 import HoofCheckPanel, { HOOF_NAMES, HoofKey, useHoofStatus } from "./HoofCheck";
+import BodyCheckPanel, { useBodyChecks } from "./BodyCheck";
 import { Busy, Empty, ErrorBox, Field, FilePick, MediaStrip, PendingPhotos, Segmented, Sheet } from "../components/ui";
 
 type Seg = "uebersicht" | "tierarzt" | "huf" | "hufcheck" | "rechnungen" | "gewicht" | "fragen";
@@ -20,13 +21,13 @@ export default function Health({ horse }: { horse: Horse }) {
     <>
       <div className="page-head"><h1>Gesundheit</h1></div>
       <Segmented value={seg} onChange={setSeg} options={[
-        { value: "uebersicht", label: "Übersicht" }, { value: "tierarzt", label: "Tierarzt" }, { value: "huf", label: "Hufe" }, { value: "hufcheck", label: "Huf-Check" },
+        { value: "uebersicht", label: "Übersicht" }, { value: "tierarzt", label: "Tierarzt" }, { value: "huf", label: "Hufe" }, { value: "hufcheck", label: "KI-Checks" },
         { value: "rechnungen", label: "Rechnungen" }, { value: "gewicht", label: "Gewicht" }, { value: "fragen", label: "Fragen" },
       ]} />
       {seg === "uebersicht" && <Overview horse={horse} go={setSeg} />}
       {seg === "tierarzt" && <VetList horse={horse} />}
       {seg === "huf" && <HoofList horse={horse} />}
-      {seg === "hufcheck" && <HoofCheckPanel horse={horse} />}
+      {seg === "hufcheck" && <ChecksHub horse={horse} />}
       {seg === "rechnungen" && <Invoices horse={horse} />}
       {seg === "gewicht" && <Weights horse={horse} />}
       {seg === "fragen" && <Ask horse={horse} />}
@@ -78,7 +79,7 @@ function Overview({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {
         <button className="btn" onClick={() => go("rechnungen")}>📄 Rechnung scannen</button>
         <button className="btn secondary" onClick={() => setForm("vet")}>＋ Tierarztbesuch</button>
         <button className="btn secondary" onClick={() => setForm("hoof")}>＋ Hufpflege</button>
-        <button className="btn secondary" onClick={() => go("hufcheck")}>🔍 Huf-Check (KI)</button>
+        <button className="btn secondary" onClick={() => go("hufcheck")}>🔍 KI-Checks</button>
       </div>
       <HoofStatusCard horse={horse} go={go} />
       <ErrorBox error={d.error} />
@@ -105,18 +106,37 @@ function Overview({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {
   );
 }
 
+type HubSeg = "hufe" | "haltung" | "zaehne";
+function ChecksHub({ horse }: { horse: Horse }) {
+  const [s, setS] = useState<HubSeg>(() => (sessionStorage.getItem("checks-hub") as HubSeg) || "hufe");
+  const pick = (v: HubSeg) => { setS(v); sessionStorage.setItem("checks-hub", v); };
+  return (
+    <>
+      <Segmented value={s} onChange={pick} options={[{ value: "hufe", label: "🦶 Hufe" }, { value: "haltung", label: "🐴 Haltung" }, { value: "zaehne", label: "🦷 Zähne" }]} />
+      {s === "hufe" && <HoofCheckPanel horse={horse} />}
+      {s === "haltung" && <BodyCheckPanel key="haltung" horse={horse} kind="haltung" />}
+      {s === "zaehne" && <BodyCheckPanel key="zaehne" horse={horse} kind="zaehne" />}
+    </>
+  );
+}
+
 function HoofStatusCard({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {
   const st = useHoofStatus(horse.id);
+  const body = useBodyChecks(horse.id);
   const keys = Object.keys(HOOF_NAMES) as HoofKey[];
-  if (!keys.some((k) => st[k])) return null;
-  const red = keys.filter((k) => st[k]?.ampel === "rot");
+  const latest = (kind: string) => (body.data ?? []).find((c) => c.kind === kind && c.status === "fertig");
+  const haltung = latest("haltung"), zaehne = latest("zaehne");
+  if (!keys.some((k) => st[k]) && !haltung && !zaehne) return null;
+  const red = [...keys.filter((k) => st[k]?.ampel === "rot").map((k) => HOOF_NAMES[k]), ...(haltung?.ampel === "rot" ? ["Haltung"] : []), ...(zaehne?.ampel === "rot" ? ["Zähne"] : [])];
   return (
     <div className="card tap" onClick={() => go("hufcheck")}>
-      <h3>Hufe (letzter Huf-Check)</h3>
+      <h3>Letzte KI-Checks</h3>
       <div className="hoof-dots">
         {keys.map((k) => <span key={k} className="small"><span className={`dot ${st[k]?.ampel ?? "leer"}`} /> {HOOF_NAMES[k]}</span>)}
+        <span className="small"><span className={`dot ${haltung?.ampel ?? "leer"}`} /> Haltung{haltung ? ` · ${fmtDate(haltung.date)}` : ""}</span>
+        <span className="small"><span className={`dot ${zaehne?.ampel ?? "leer"}`} /> Zähne{zaehne ? ` · ${fmtDate(zaehne.date)}` : ""}</span>
       </div>
-      {red.length > 0 && <div className="warn small">Rot bei {red.map((k) => HOOF_NAMES[k]).join(", ")}. Hast du den Tierarzt schon erreicht?</div>}
+      {red.length > 0 && <div className="warn small">Rot bei {red.join(", ")}. Hast du den Tierarzt schon erreicht?</div>}
     </div>
   );
 }

@@ -1,10 +1,12 @@
-// Hufbuch – KI-Funktionen: Rechnungsscan, Chat zur Historie, Musteranalyse, Huf-Check.
+// Hufbuch – KI-Funktionen: Rechnungsscan, Chat zur Historie, Musteranalyse, Huf-Check, Haltungs- und Zahn-Check.
 // Der Anthropic-API-Key liegt nur hier als Secret ANTHROPIC_API_KEY.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import { HUFWISSEN, hufwissenAlsText } from "./hufwissen.ts";
+import { ANSPRECHPARTNER, answersAlsText, CHECKS, CheckKind, ruleAmpel as checkRuleAmpel } from "./checks.ts";
+import { wissenAlsText } from "./wissen.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -395,6 +397,117 @@ async function hoofCheck(sb: SupabaseClient, checkId: string) {
   return { result };
 }
 
+// ---------- Haltungs- und Zahn-Check ----------
+
+const BODY_SCHEMA = {
+  ...HOOF_SCHEMA,
+  required: [...HOOF_SCHEMA.required, "kennzahlen"],
+  properties: {
+    ...HOOF_SCHEMA.properties,
+    ansprechpartner: { type: "string", enum: Object.keys(ANSPRECHPARTNER) },
+    kennzahlen: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "wert", "erklaerung"],
+        properties: { name: { type: "string" }, wert: { type: "string" }, erklaerung: { type: "string" } },
+      },
+    },
+  },
+};
+
+async function bodyPhotoBlocks(sb: SupabaseClient, checkId: string, label: string, views: Record<string, string>) {
+  const { data: media } = await sb.from("media").select("path, mime, caption").eq("ref_type", "body_check").eq("ref_id", checkId).order("created_at").limit(6);
+  // deno-lint-ignore no-explicit-any
+  const blocks: any[] = [];
+  for (const m of media ?? []) {
+    const { data: file } = await sb.storage.from("media").download(m.path);
+    if (!file) continue;
+    const mime = m.mime || file.type || "image/jpeg";
+    if (!mime.startsWith("image/")) continue;
+    blocks.push({ type: "text", text: `${label}, Perspektive: ${views[m.caption ?? ""] ?? m.caption ?? "unbekannt"}` });
+    blocks.push({ type: "image", source: { type: "base64", media_type: mime, data: encodeBase64(new Uint8Array(await file.arrayBuffer())) } });
+  }
+  return blocks;
+}
+
+async function bodyCheck(sb: SupabaseClient, checkId: string) {
+  const { data: check, error } = await sb.from("body_checks").select("*").eq("id", checkId).single();
+  if (error || !check) throw new Error("Check nicht gefunden");
+  const def = CHECKS[check.kind as CheckKind];
+  if (!def) throw new Error("Unbekannte Check-Art");
+  const answers = check.answers ?? {};
+  const views = Object.fromEntries(def.views.map((v) => [v.id, v.title]));
+
+  const [horse, health, weights, prev] = await Promise.all([
+    sb.from("horses").select("name, breed, birth_date, sex, height_cm, weight_kg, notes").eq("id", check.horse_id).single(),
+    sb.from("health_records").select("date, type, reason, diagnosis, treatment").eq("horse_id", check.horse_id).order("date", { ascending: false }).limit(15),
+    sb.from("weights").select("date, weight_kg, girth_cm, note").eq("horse_id", check.horse_id).order("date", { ascending: false }).limit(12),
+    sb.from("body_checks").select("id, date, ampel, result").eq("horse_id", check.horse_id).eq("kind", check.kind)
+      .eq("status", "fertig").lt("created_at", check.created_at).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+
+  const current = await bodyPhotoBlocks(sb, check.id, "AKTUELLES Foto", views);
+  if (!current.length) throw new Error("Bitte mindestens ein Foto hinzufügen.");
+  const previous = prev.data ? await bodyPhotoBlocks(sb, prev.data.id, `FRÜHERES Foto vom ${prev.data.date}`, views) : [];
+
+  const intro = [
+    `Check: ${def.title}. Datum: ${check.date}.`,
+    `Tier: ${JSON.stringify(horse.data ?? {})}`,
+    `Gesundheits-Einträge (neueste zuerst): ${JSON.stringify(health.data ?? [])}`,
+    `Gewicht/Bauchumfang (neueste zuerst): ${JSON.stringify(weights.data ?? [])}`,
+    `Fragebogen:\n${answersAlsText(def, answers)}`,
+    prev.data
+      ? `Letzter ${def.title} am ${prev.data.date}: Ampel ${prev.data.ampel}. Ergebnis damals: ${JSON.stringify({ titel: prev.data.result?.titel, zusammenfassung: prev.data.result?.zusammenfassung, beobachtungen: prev.data.result?.beobachtungen, kennzahlen: prev.data.result?.kennzahlen })}`
+      : `Es gibt noch keinen früheren ${def.title}.`,
+  ].join("\n\n");
+
+  const res = await createMessage({
+    max_tokens: 16000,
+    output_config: { effort: "high", format: { type: "json_schema", schema: BODY_SCHEMA } },
+    system: [
+      {
+        type: "text",
+        text:
+          `Du bist die Funktion "${def.title}" der App Hufbuch. Eine Pferdebesitzerin (kein Fachpublikum) schickt Fotos ihres Pferdes oder Ponys ` +
+          "und einen kurzen Fragebogen. Du beschreibst sachlich, was auf den Fotos zu sehen ist, nennst mögliche Ursachen aus dem Wissen unten " +
+          "(id angeben, wenn passend) und gibst eine Ampel:\n" +
+          "- gruen: nichts Auffälliges.\n" +
+          "- gelb: Auffälligkeit, die beobachtet oder beim nächsten Termin (Tierarzt, Pferdezahnarzt, Trainer, Hufschmied) besprochen werden sollte.\n" +
+          "- rot: Warnzeichen, Tierarzt heute anrufen (tierarzt_sofort bei Notfällen wie Hufrehe-Verdacht, Kolik, Futterverweigerung, Schlundverstopfung).\n" +
+          def.focus + " " + def.kennzahlen + "\n" +
+          "Regeln: Du stellst keine Diagnose, sondern nennst Möglichkeiten mit Einschätzung. Schreibe auf Deutsch, in einfacher Sprache, du-Form. " +
+          "Beschreibe nur, was wirklich zu sehen ist; wenn etwas nicht sichtbar ist oder die Bildqualität nicht reicht, sag das in bildqualitaet und rate nicht. " +
+          "Warnzeichen aus dem Fragebogen haben immer Vorrang vor unauffälligen Fotos. Wenn frühere Fotos mitgeschickt werden, vergleiche gezielt und " +
+          "beschreibe Veränderungen in 'vergleich'; achte darauf, ob die Perspektiven vergleichbar sind. Wenn auf einem Foto nicht das Erwartete zu sehen ist, " +
+          "sag das in bildqualitaet. " + DISCLAIMER,
+      },
+      { type: "text", text: `Wissen (Nachschlageteil der App):\n\n${wissenAlsText(def.wissen)}`, cache_control: { type: "ephemeral" } },
+    ],
+    messages: [{
+      role: "user",
+      content: [{ type: "text", text: intro }, ...current, ...previous, { type: "text", text: `Bitte führe den ${def.title} durch.` }],
+    }],
+  });
+
+  // deno-lint-ignore no-explicit-any
+  const result: any = JSON.parse(textOf(res));
+  const rule = checkRuleAmpel(def, answers, new Date(check.date + "T12:00:00"));
+  result.ampel_ki = result.ampel;
+  if (AMPEL_RANK[rule.ampel] > AMPEL_RANK[result.ampel]) {
+    result.ampel = rule.ampel;
+    result.regel_hinweis = `Ampel wegen deiner Angaben auf ${rule.ampel === "rot" ? "Rot" : "Gelb"} gesetzt: ${rule.gruende.join(", ")}.`;
+  }
+  if (result.ampel === "rot" && !String(result.ansprechpartner).startsWith("tierarzt")) result.ansprechpartner = "tierarzt";
+  const ids = new Set(def.wissen.eintraege.map((e) => e.id));
+  for (const u of result.moegliche_ursachen ?? []) if (u.id && !ids.has(u.id)) u.id = null;
+  result.vergleich_mit = prev.data ? { id: prev.data.id, date: prev.data.date } : null;
+
+  await sb.from("body_checks").update({ result, ampel: result.ampel, status: "fertig" }).eq("id", check.id);
+  return { result };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -414,6 +527,8 @@ Deno.serve(async (req) => {
         return json(await analyse(sb, body.horse_id));
       case "hoof_check":
         return json(await hoofCheck(sb, body.check_id));
+      case "body_check":
+        return json(await bodyCheck(sb, body.check_id));
       default:
         return json({ error: "Unbekannte Aktion" }, 400);
     }
