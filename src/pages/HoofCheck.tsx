@@ -181,7 +181,7 @@ function Checks({ horse }: { horse: Horse }) {
 
 // ---------- Neuer Check ----------
 
-function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+export function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
     <div className="field">
       <span className="field-label">{label}</span>
