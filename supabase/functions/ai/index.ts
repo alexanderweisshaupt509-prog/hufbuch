@@ -1,9 +1,10 @@
-// Hufbuch – KI-Funktionen: Rechnungsscan, Chat zur Historie, Musteranalyse.
+// Hufbuch – KI-Funktionen: Rechnungsscan, Chat zur Historie, Musteranalyse, Huf-Check.
 // Der Anthropic-API-Key liegt nur hier als Secret ANTHROPIC_API_KEY.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
+import { HUFWISSEN, hufwissenAlsText } from "./hufwissen.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -202,6 +203,198 @@ async function analyse(sb: SupabaseClient, horseId: string) {
   return { answer };
 }
 
+
+// ---------- Huf-Check ----------
+
+const HOOF_NAMES: Record<string, string> = { vl: "vorne links", vr: "vorne rechts", hl: "hinten links", hr: "hinten rechts" };
+const VIEW_NAMES: Record<string, string> = {
+  vorne: "von vorne", seitlich: "seitlich (außen)", sohle: "Sohle (Huf aufgehoben)", ballen: "Ballen (von hinten)", pferd: "ganzes Pferd (Haltung)",
+};
+const AMPEL_RANK: Record<string, number> = { gruen: 0, gelb: 1, rot: 2 };
+
+const HOOF_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "ampel", "titel", "zusammenfassung", "bildqualitaet", "beobachtungen", "moegliche_ursachen",
+    "vergleich", "empfehlung", "ansprechpartner", "bis_dahin", "fuer_den_termin",
+  ],
+  properties: {
+    ampel: { type: "string", enum: ["gruen", "gelb", "rot"] },
+    titel: { type: "string", description: "Fazit in höchstens 8 Wörtern" },
+    zusammenfassung: { type: "string", description: "2–3 Sätze in einfacher Sprache" },
+    bildqualitaet: {
+      type: "object",
+      additionalProperties: false,
+      required: ["ausreichend", "hinweise"],
+      properties: { ausreichend: { type: "boolean" }, hinweise: { type: "array", items: { type: "string" } } },
+    },
+    beobachtungen: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["perspektive", "befund", "auffaellig"],
+        properties: { perspektive: { type: "string" }, befund: { type: "string" }, auffaellig: { type: "boolean" } },
+      },
+    },
+    moegliche_ursachen: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "name", "einschaetzung", "begruendung"],
+        properties: {
+          id: { ...nullable("string"), description: "id aus dem Hufwissen, falls passend" },
+          name: { type: "string" },
+          einschaetzung: { type: "string", enum: ["unwahrscheinlich", "moeglich", "wahrscheinlich"] },
+          begruendung: { type: "string" },
+        },
+      },
+    },
+    vergleich: { ...nullable("string"), description: "Veränderung gegenüber dem letzten Check desselben Hufs, sonst null" },
+    empfehlung: { type: "string" },
+    ansprechpartner: { type: "string", enum: ["keiner", "hufschmied", "tierarzt", "tierarzt_sofort"] },
+    bis_dahin: { type: "array", items: { type: "string" }, description: "Was die Besitzerin jetzt selbst tun kann" },
+    fuer_den_termin: { type: "array", items: { type: "string" }, description: "Fragen oder Hinweise für Tierarzt/Hufschmied" },
+  },
+};
+
+type Answers = Record<string, string | boolean | null | undefined>;
+
+/** Mindest-Ampel aus dem Fragebogen. Warnzeichen zählen immer, egal was auf den Fotos zu sehen ist. */
+function ruleAmpel(a: Answers): { ampel: "gruen" | "gelb" | "rot"; gruende: string[] } {
+  const rot: string[] = [], gelb: string[] = [];
+  if (a.lahmheit === "deutlich" || a.lahmheit === "kaum_auftreten") rot.push("deutliche Lahmheit");
+  if (a.pulsation === "pochend") rot.push("pochende Pulsation");
+  if (a.haltung === "saegebock") rot.push("Sägebockstellung (Hufrehe-Verdacht)");
+  if (a.ausfluss === "eiter" || a.ausfluss === "blut") rot.push(a.ausfluss === "eiter" ? "Eiter" : "Blutung");
+  if (a.waerme === "heiss") rot.push("heißer Huf");
+  if (a.waerme === "warm" && (a.pulsation === "leicht" || a.pulsation === "pochend") && a.mehrere_hufe) rot.push("Wärme und Pulsation an mehreren Hufen (Hufrehe-Verdacht)");
+  if (a.lahmheit === "leicht") gelb.push("leichte Lahmheit");
+  if (a.waerme === "warm") gelb.push("Huf wärmer als sonst");
+  if (a.pulsation === "leicht") gelb.push("Pulsation fühlbar");
+  if (a.haltung === "entlastet" || a.haltung === "liegt_viel") gelb.push(a.haltung === "entlastet" ? "Huf wird entlastet" : "liegt auffällig viel");
+  if (a.geruch === "faulig") gelb.push("fauliger Geruch");
+  if (a.ausfluss === "schwarz") gelb.push("schwarze, schmierige Masse");
+  if (rot.length) return { ampel: "rot", gruende: rot };
+  if (gelb.length) return { ampel: "gelb", gruende: gelb };
+  return { ampel: "gruen", gruende: [] };
+}
+
+function answersText(a: Answers) {
+  const v = (x: unknown) => (x == null || x === "" ? "keine Angabe" : String(x));
+  return [
+    `Lahmheit: ${v(a.lahmheit)}`,
+    `Wärme am Huf: ${v(a.waerme)}`,
+    `Pulsation an der Zehenarterie: ${v(a.pulsation)}`,
+    `Haltung/Verhalten: ${v(a.haltung)}`,
+    `Mehrere Hufe betroffen: ${a.mehrere_hufe ? "ja" : "nein/unbekannt"}`,
+    `Geruch: ${v(a.geruch)}`,
+    `Ausfluss/Masse: ${v(a.ausfluss)}`,
+    `Hufschutz: ${v(a.schutz)}`,
+    `Letzte Hufbearbeitung: ${v(a.letzte_pflege)}`,
+    `Boden/Haltung zurzeit: ${v(a.boden)}`,
+    `Anlass/Notiz der Besitzerin: ${v(a.notiz)}`,
+  ].join("\n");
+}
+
+async function photoBlocks(sb: SupabaseClient, checkId: string, label: string) {
+  const { data: media } = await sb.from("media").select("path, mime, caption").eq("ref_type", "hoof_check").eq("ref_id", checkId).order("created_at").limit(5);
+  // deno-lint-ignore no-explicit-any
+  const blocks: any[] = [];
+  for (const m of media ?? []) {
+    const { data: file } = await sb.storage.from("media").download(m.path);
+    if (!file) continue;
+    const mime = m.mime || file.type || "image/jpeg";
+    if (!mime.startsWith("image/")) continue;
+    blocks.push({ type: "text", text: `${label}, Perspektive: ${VIEW_NAMES[m.caption ?? ""] ?? m.caption ?? "unbekannt"}` });
+    blocks.push({ type: "image", source: { type: "base64", media_type: mime, data: encodeBase64(new Uint8Array(await file.arrayBuffer())) } });
+  }
+  return blocks;
+}
+
+async function hoofCheck(sb: SupabaseClient, checkId: string) {
+  const { data: check, error } = await sb.from("hoof_checks").select("*").eq("id", checkId).single();
+  if (error || !check) throw new Error("Huf-Check nicht gefunden");
+  const answers: Answers = check.answers ?? {};
+
+  const [horse, hoof, health, prev] = await Promise.all([
+    sb.from("horses").select("name, breed, birth_date, sex, height_cm, weight_kg, notes, hoof_interval_weeks").eq("id", check.horse_id).single(),
+    sb.from("hoof_care").select("date, done_by, measures, finding_vl, finding_vr, finding_hl, finding_hr, notes").eq("horse_id", check.horse_id).order("date", { ascending: false }).limit(5),
+    sb.from("health_records").select("date, type, reason, diagnosis, treatment").eq("horse_id", check.horse_id).order("date", { ascending: false }).limit(10),
+    sb.from("hoof_checks").select("id, date, ampel, result").eq("horse_id", check.horse_id).eq("hoof", check.hoof)
+      .eq("status", "fertig").lt("created_at", check.created_at).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+
+  const current = await photoBlocks(sb, check.id, "AKTUELLES Foto");
+  if (!current.length) throw new Error("Bitte mindestens ein Foto hinzufügen.");
+  const previous = prev.data ? await photoBlocks(sb, prev.data.id, `FRÜHERES Foto vom ${prev.data.date}`) : [];
+
+  const hoofName = HOOF_NAMES[check.hoof] ?? check.hoof;
+  const intro = [
+    `Huf: ${hoofName}. Datum: ${check.date}.`,
+    `Tier: ${JSON.stringify(horse.data ?? {})}`,
+    `Letzte Hufpflege-Einträge: ${JSON.stringify(hoof.data ?? [])}`,
+    `Letzte Gesundheits-Einträge: ${JSON.stringify(health.data ?? [])}`,
+    `Fragebogen:\n${answersText(answers)}`,
+    prev.data
+      ? `Letzter Check dieses Hufs am ${prev.data.date}: Ampel ${prev.data.ampel}. Ergebnis damals: ${JSON.stringify({ titel: prev.data.result?.titel, zusammenfassung: prev.data.result?.zusammenfassung, beobachtungen: prev.data.result?.beobachtungen })}`
+      : "Es gibt noch keinen früheren Check dieses Hufs.",
+  ].join("\n\n");
+
+  const res = await createMessage({
+    max_tokens: 16000,
+    output_config: { effort: "high", format: { type: "json_schema", schema: HOOF_SCHEMA } },
+    system: [
+      {
+        type: "text",
+        text:
+          "Du bist die Huf-Check-Funktion der App Hufbuch. Eine Pferdebesitzerin (kein Fachpublikum) schickt Fotos eines Hufs ihres Pferdes " +
+          "oder Ponys und einen kurzen Fragebogen. Du beschreibst sachlich, was auf den Fotos zu sehen ist, nennst mögliche Ursachen aus dem " +
+          "Hufwissen unten und gibst eine Ampel:\n" +
+          "- gruen: nichts Auffälliges, normale Pflege reicht.\n" +
+          "- gelb: Auffälligkeit, die der Hufschmied/Hufpfleger beim nächsten Termin ansehen sollte oder die beobachtet werden muss; bei Zweifel Tierarzt in den nächsten Tagen.\n" +
+          "- rot: Warnzeichen, Tierarzt heute anrufen (tierarzt_sofort bei Hufrehe-Verdacht, Nageltritt, starker Lahmheit, Eiter, Blutung).\n" +
+          "Regeln: Du stellst keine Diagnose, sondern nennst Möglichkeiten mit Einschätzung. Schreibe auf Deutsch, in einfacher Sprache, du-Form. " +
+          "Beschreibe nur, was wirklich zu sehen ist; wenn ein Bereich nicht sichtbar ist oder die Bildqualität (Schmutz, Unschärfe, Schatten, " +
+          "Winkel) nicht reicht, sag das in bildqualitaet und rate nicht. Viele Probleme (frühe Hufrehe, Hufrollensyndrom, Abszess in der Tiefe) " +
+          "sind auf Fotos nicht sicher zu erkennen; dann zählen die Angaben im Fragebogen. Warnzeichen aus dem Fragebogen haben immer Vorrang " +
+          "vor einem unauffälligen Foto. Wenn frühere Fotos desselben Hufs mitgeschickt werden, vergleiche gezielt (Hornringe, Zehenlänge, " +
+          "Winkel, Strahl, weiße Linie, Spalten) und beschreibe Veränderungen in 'vergleich'; achte darauf, ob die Perspektiven vergleichbar sind. " +
+          "Bei Ponys und Shetlandponys besonders auf Hinweise auf Hufrehe achten (divergierende Ringe, verbreiterte weiße Linie an der Zehe). " +
+          "Wenn auf einem Foto kein Huf zu sehen ist, Ampel nach Fragebogen setzen und in bildqualitaet erklären. " + DISCLAIMER,
+      },
+      { type: "text", text: "Hufwissen (Nachschlageteil der App):\n\n" + hufwissenAlsText(), cache_control: { type: "ephemeral" } },
+    ],
+    messages: [{
+      role: "user",
+      content: [
+        { type: "text", text: intro },
+        ...current,
+        ...previous,
+        { type: "text", text: "Bitte führe den Huf-Check durch." },
+      ],
+    }],
+  });
+
+  // deno-lint-ignore no-explicit-any
+  const result: any = JSON.parse(textOf(res));
+  const rule = ruleAmpel(answers);
+  result.ampel_ki = result.ampel;
+  if (AMPEL_RANK[rule.ampel] > AMPEL_RANK[result.ampel]) {
+    result.ampel = rule.ampel;
+    result.regel_hinweis = `Ampel wegen deiner Angaben auf ${rule.ampel === "rot" ? "Rot" : "Gelb"} gesetzt: ${rule.gruende.join(", ")}.`;
+  }
+  if (result.ampel === "rot" && !String(result.ansprechpartner).startsWith("tierarzt")) result.ansprechpartner = "tierarzt";
+  const ids = new Set(HUFWISSEN.map((e) => e.id));
+  for (const u of result.moegliche_ursachen ?? []) if (u.id && !ids.has(u.id)) u.id = null;
+  result.vergleich_mit = prev.data ? { id: prev.data.id, date: prev.data.date } : null;
+
+  await sb.from("hoof_checks").update({ result, ampel: result.ampel, status: "fertig" }).eq("id", check.id);
+  return { result };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -219,6 +412,8 @@ Deno.serve(async (req) => {
         return json(await chat(sb, body.horse_id, String(body.question ?? "").slice(0, 4000)));
       case "analyse":
         return json(await analyse(sb, body.horse_id));
+      case "hoof_check":
+        return json(await hoofCheck(sb, body.check_id));
       default:
         return json({ error: "Unbekannte Aktion" }, 400);
     }
