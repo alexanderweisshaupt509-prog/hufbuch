@@ -40,15 +40,20 @@ export default function Today({ horse, go }: { horse: Horse; go: (t: Tab) => voi
       </div>
       {toast && <div className="note" onClick={() => setToast(null)}>{toast}</div>}
 
-      <button className="btn big" onClick={() => setSession(true)}>▶︎ Training beginnen</button>
+      <button className="btn big" onClick={() => setSession(true)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M7 4l13 8-13 8z" /></svg>
+        Training beginnen
+      </button>
 
-      <div className="card">
-        <h3>Diese Woche</h3>
-        <div className="week">
-          <div><span className="big-num">{sessionsThisWeek}</span><span className="muted"> / {target} Einheiten</span></div>
-          <div><span className="big-num">{minutesThisWeek}</span><span className="muted"> Minuten</span></div>
+      <div className="card hero-card">
+        <div className="week-ring">
+          <Ring value={sessionsThisWeek / target} />
+          <div>
+            <h3>Diese Woche</h3>
+            <div><span className="ring-num">{sessionsThisWeek}</span><span className="ring-of"> / {target} Einheiten</span></div>
+            <div className="muted small" style={{ marginTop: 6 }}>{minutesThisWeek} Minuten trainiert</div>
+          </div>
         </div>
-        <Progress value={(sessionsThisWeek / target) * 100} />
       </div>
 
       {urgent.length > 0 && (
@@ -90,5 +95,19 @@ export default function Today({ horse, go }: { horse: Horse; go: (t: Tab) => voi
 
       {session && <SessionForm horse={horse} onClose={() => setSession(false)} onDone={setToast} />}
     </>
+  );
+}
+
+/** Fortschrittsring für das Wochenziel (0 bis 1). */
+function Ring({ value }: { value: number }) {
+  const r = 40, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, value || 0));
+  return (
+    <svg className="ring" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label={`${Math.round(v * 100)} % des Wochenziels`}>
+      <circle cx="48" cy="48" r={r} fill="none" stroke="var(--hero-track)" strokeWidth="11" />
+      {v > 0 && (
+        <circle cx="48" cy="48" r={r} fill="none" stroke="var(--primary)" strokeWidth="11" strokeLinecap="round"
+          strokeDasharray={`${c * v} ${c}`} transform="rotate(-90 48 48)" />
+      )}
+    </svg>
   );
 }
