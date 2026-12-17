@@ -295,3 +295,7 @@ details.card summary { cursor: pointer; color: var(--muted); }
 .actions.grid4 { display: grid; grid-template-columns: 1fr 1fr; }
 .actions.grid4 .btn { white-space: nowrap; min-height: 52px; }
 .icon-inline { width: 1.3em; height: 1.3em; vertical-align: -0.25em; }
+
+.custom-ex { display: flex; gap: 8px; margin: 10px 0; }
+.custom-ex input { flex: 1; min-width: 0; }
+.custom-ex .btn { width: auto; padding: 0 16px; }

@@ -31,6 +31,8 @@ export default function SessionForm({ horse, onClose, onDone }: { horse: Horse; 
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [showAll, setShowAll] = useState(false);
+  const [custom, setCustom] = useState("");
+  const [added, setAdded] = useState<Exercise[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -42,7 +44,7 @@ export default function SessionForm({ horse, onClose, onDone }: { horse: Horse; 
   }, [timerStart]);
 
   const goalExIds = useMemo(() => new Set((lib.data?.goals ?? []).flatMap((g) => g.goal_exercises?.map((x) => x.exercise_id) ?? [])), [lib.data]);
-  const exercises = lib.data?.ex ?? [];
+  const exercises = useMemo(() => [...(lib.data?.ex ?? []), ...added.filter((a) => !lib.data?.ex.some((e) => e.id === a.id))], [lib.data, added]);
   const visible = showAll || goalExIds.size === 0 ? exercises : exercises.filter((e) => goalExIds.has(e.id) || selected[e.id]);
 
   function startTimer() {
@@ -64,6 +66,21 @@ export default function SessionForm({ horse, onClose, onDone }: { horse: Horse; 
       else n[ex.id] = { exercise_id: ex.id, attempts: 10, successes: null, rating: null };
       return n;
     });
+  }
+  async function addCustom() {
+    const name = custom.trim();
+    if (!name) return;
+    setErr(null);
+    const existing = exercises.find((e) => e.name.toLowerCase() === name.toLowerCase());
+    try {
+      // Unbekannte Übung wird als eigene Übung gespeichert, damit sie künftig zur Auswahl steht und Fortschritt bekommt.
+      const ex = existing ?? await must<Exercise>(sb.from("exercises").insert({ name, category: "Eigene", level: 1, sort: 200 }).select("*").single());
+      if (!existing) setAdded((a) => [...a, ex]);
+      setSelected((s) => (s[ex.id] ? s : { ...s, [ex.id]: { exercise_id: ex.id, attempts: 10, successes: null, rating: null } }));
+      setCustom("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
   }
   const upd = (id: string, patch: Partial<SessionEx>) => setSelected((s) => ({ ...s, [id]: { ...s[id], ...patch } }));
 
@@ -126,6 +143,11 @@ export default function SessionForm({ horse, onClose, onDone }: { horse: Horse; 
       {goalExIds.size > 0 && (
         <button className="link" onClick={() => setShowAll(!showAll)}>{showAll ? "Nur Übungen aus Zielen" : "Alle Übungen zeigen"}</button>
       )}
+      <div className="custom-ex">
+        <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Andere Übung eintragen …"
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} enterKeyHint="done" />
+        <button className="btn secondary" disabled={!custom.trim()} onClick={addCustom}>＋</button>
+      </div>
 
       {Object.values(selected).map((x) => {
         const ex = exercises.find((e) => e.id === x.exercise_id)!;
