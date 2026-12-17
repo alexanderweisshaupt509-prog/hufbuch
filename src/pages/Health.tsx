@@ -5,7 +5,7 @@ import {
 } from "../lib/supabase";
 import HoofCheckPanel, { HOOF_NAMES, HoofKey, useHoofStatus } from "./HoofCheck";
 import BodyCheckPanel, { useBodyChecks } from "./BodyCheck";
-import { Busy, Empty, ErrorBox, Field, FilePick, MediaStrip, PendingPhotos, Segmented, Sheet } from "../components/ui";
+import { Busy, Empty, ErrorBox, Field, FilePick, HorseshoeIcon, MediaStrip, PendingPhotos, Segmented, Sheet } from "../components/ui";
 
 type Seg = "uebersicht" | "tierarzt" | "huf" | "hufcheck" | "rechnungen" | "gewicht" | "fragen";
 
@@ -72,14 +72,11 @@ function Overview({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {
   const [form, setForm] = useState<"vet" | "hoof" | null>(null);
   return (
     <>
-      <div className="alert">
-        <strong>Akute Anzeichen?</strong> Bei Kolik, starker Lahmheit, Hufrehe-Verdacht, Fieber oder Verletzungen sofort den Tierarzt anrufen.
-      </div>
-      <div className="actions">
-        <button className="btn" onClick={() => go("rechnungen")}>📄 Rechnung scannen</button>
+      <div className="actions grid4">
+        <button className="btn secondary" onClick={() => go("rechnungen")}>＋ Rechnung</button>
         <button className="btn secondary" onClick={() => setForm("vet")}>＋ Tierarztbesuch</button>
         <button className="btn secondary" onClick={() => setForm("hoof")}>＋ Hufpflege</button>
-        <button className="btn secondary" onClick={() => go("hufcheck")}>🔍 KI-Checks</button>
+        <button className="btn secondary" onClick={() => go("hufcheck")}>＋ KI-Check</button>
       </div>
       <HoofStatusCard horse={horse} go={go} />
       <ErrorBox error={d.error} />
@@ -112,7 +109,7 @@ function ChecksHub({ horse }: { horse: Horse }) {
   const pick = (v: HubSeg) => { setS(v); sessionStorage.setItem("checks-hub", v); };
   return (
     <>
-      <Segmented value={s} onChange={pick} options={[{ value: "hufe", label: "🦶 Hufe" }, { value: "haltung", label: "🐴 Haltung" }, { value: "zaehne", label: "🦷 Zähne" }]} />
+      <Segmented value={s} onChange={pick} options={[{ value: "hufe", label: <><HorseshoeIcon /> Hufe</> }, { value: "haltung", label: "🐴 Haltung" }, { value: "zaehne", label: "🦷 Zähne" }]} />
       {s === "hufe" && <HoofCheckPanel horse={horse} />}
       {s === "haltung" && <BodyCheckPanel key="haltung" horse={horse} kind="haltung" />}
       {s === "zaehne" && <BodyCheckPanel key="zaehne" horse={horse} kind="zaehne" />}

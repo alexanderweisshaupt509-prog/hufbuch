@@ -292,3 +292,6 @@ details.card summary { cursor: pointer; color: var(--muted); }
 .mic.on { border-style: solid; border-color: var(--red); color: var(--red); }
 .mic.on .mic-icon { background: var(--red-soft); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.12); } }
+.actions.grid4 { display: grid; grid-template-columns: 1fr 1fr; }
+.actions.grid4 .btn { white-space: nowrap; min-height: 52px; }
+.icon-inline { width: 1.3em; height: 1.3em; vertical-align: -0.25em; }
