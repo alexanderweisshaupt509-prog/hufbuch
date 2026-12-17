@@ -9,6 +9,9 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   werden nach Aufnahmedatum einsortiert
 - **Gesundheit:** Tierarzt, Hufpflege (Schmied/selbst, Befund je Huf), Rechnungsscan mit Claude,
   Gewicht/Bauchumfang, Chat zur Historie, Musteranalyse (kein Ersatz für den Tierarzt)
+- **Ausgaben:** Käufe von Heu, Stroh, Pellets & Co. mit Menge, Einzel- und Gesamtpreis, Händler und
+  optionalem Beleg; Monatsbalken, Summen je Art mit Durchschnittspreis, Jahresgesamt inkl. Tierarzt
+  und Hufpflege
 
 ## Technik
 

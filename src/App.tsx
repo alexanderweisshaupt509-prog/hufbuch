@@ -9,14 +9,16 @@ import Training from "./pages/Training";
 import Diary from "./pages/Diary";
 import Health from "./pages/Health";
 import Settings from "./pages/Settings";
+import Expenses from "./pages/Expenses";
 
-export type Tab = "heute" | "training" | "tagebuch" | "gesundheit";
+export type Tab = "heute" | "training" | "tagebuch" | "gesundheit" | "ausgaben";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "heute", label: "Heute", icon: "☀︎" },
   { id: "training", label: "Training", icon: "◎" },
   { id: "tagebuch", label: "Tagebuch", icon: "✎" },
   { id: "gesundheit", label: "Gesundheit", icon: "✚" },
+  { id: "ausgaben", label: "Ausgaben", icon: "€" },
 ];
 
 export default function App() {
@@ -83,6 +85,7 @@ function Main() {
         {tab === "training" && <Training horse={horse} />}
         {tab === "tagebuch" && <Diary horse={horse} />}
         {tab === "gesundheit" && <Health horse={horse} />}
+        {tab === "ausgaben" && <Expenses horses={list} />}
       </main>
 
       <nav className="tabbar">
