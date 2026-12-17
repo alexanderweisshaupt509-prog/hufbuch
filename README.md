@@ -9,12 +9,16 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   werden nach Aufnahmedatum einsortiert
 - **Gesundheit:** Tierarzt, Hufpflege (Schmied/selbst, Befund je Huf), Rechnungsscan mit Claude,
   Gewicht/Bauchumfang, Chat zur Historie, Musteranalyse (kein Ersatz für den Tierarzt)
+- **Ausgaben:** Käufe von Heu, Stroh, Pellets & Co. mit Menge, Einzel- und Gesamtpreis, Händler und
+  optionalem Beleg, auch per Spracheingabe („Ansagen“, Claude füllt die Felder); Monatsbalken, Summen je Art mit Durchschnittspreis, Jahresgesamt inkl. Tierarzt
+  und Hufpflege
 
 ## Technik
 
 - Vite + React + TypeScript, `vite-plugin-pwa` (installierbar, App-Shell offline)
 - Supabase (Projekt `hufbuch`, eu-central-1): Auth, Postgres mit Row Level Security, privater Storage-Bucket `media`
 - Edge Function `ai`: Rechnungsscan (Structured Output), Chat, Musteranalyse mit `claude-opus-5-5`
+- Edge Function `kauf`: liest einen diktierten Futter-/Einstreukauf in Formularfelder aus
 - Edge Function `immich` (vorbereitet, nicht deployt): Proxy zu Immich
 - Hosting: GitHub Pages über `.github/workflows/pages.yml`
 

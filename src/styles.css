@@ -68,7 +68,7 @@ textarea { resize: vertical; }
 .offline { background: var(--amber-soft); color: var(--amber); padding: 8px 16px; font-size: 14px; text-align: center; }
 
 .tabbar {
-  position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr);
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr);
   height: calc(var(--tabbar) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
   background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
@@ -277,3 +277,21 @@ textarea { resize: vertical; }
 .search { width: 100%; margin: 6px 0; }
 details.card summary { cursor: pointer; color: var(--muted); }
 .sheet-body .card { margin-bottom: 10px; }
+
+/* ---------- Ausgaben ---------- */
+.bars.months { grid-template-columns: repeat(12, 1fr); gap: 3px; height: 120px; margin-top: 10px; }
+.bars.months .bar-val { font-size: 9px; }
+.year-pick { width: auto; padding: 6px 30px 6px 12px; font-weight: 600; }
+.total-row { border-top: 2px solid var(--line) !important; }
+.month-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 10px 2px 6px; }
+.purchase { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
+.purchase-icon { font-size: 26px; line-height: 1; flex: none; padding-top: 2px; }
+.purchase-main { flex: 1; min-width: 0; }
+.mic { display: flex; align-items: center; gap: 14px; width: 100%; border: 2px dashed var(--accent-2); background: var(--card); border-radius: var(--radius); padding: 16px; font-size: 16px; color: var(--accent); margin: 8px 0 12px; }
+.mic-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; font-size: 28px; flex: none; }
+.mic.on { border-style: solid; border-color: var(--red); color: var(--red); }
+.mic.on .mic-icon { background: var(--red-soft); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.12); } }
+.actions.grid4 { display: grid; grid-template-columns: 1fr 1fr; }
+.actions.grid4 .btn { white-space: nowrap; min-height: 52px; }
+.icon-inline { width: 1.3em; height: 1.3em; vertical-align: -0.25em; }

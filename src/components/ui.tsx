@@ -31,7 +31,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
   return (
     <div className="segmented" role="tablist">
       {options.map((o) => (
@@ -150,4 +150,17 @@ export function Progress({ value }: { value: number }) {
 export function Busy({ on, children = "Speichert …" }: { on: boolean; children?: ReactNode }) {
   if (!on) return null;
   return <div className="busy"><div className="spinner" />{children}</div>;
+}
+
+/** Hufeisen als Symbol (dafür gibt es kein Emoji). Übernimmt Textfarbe und -größe. */
+export function HorseshoeIcon() {
+  return (
+    <svg className="icon-inline" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 21 L5 12 A7 7 0 0 1 19 12 L19 21" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
+      <g fill="var(--bg, #fff)">
+        <circle cx="5" cy="17" r="0.9" /><circle cx="5.6" cy="12.3" r="0.9" /><circle cx="8.2" cy="8.3" r="0.9" />
+        <circle cx="19" cy="17" r="0.9" /><circle cx="18.4" cy="12.3" r="0.9" /><circle cx="15.8" cy="8.3" r="0.9" />
+      </g>
+    </svg>
+  );
 }

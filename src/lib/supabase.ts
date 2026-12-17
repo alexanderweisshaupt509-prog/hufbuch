@@ -52,6 +52,11 @@ export type InvoiceAI = {
   hufpflege_massnahmen: string[]; betrag_brutto: number | null; mwst: number | null; naechster_termin: string | null;
   zusammenfassung: string;
 };
+export type FeedPurchase = {
+  id: string; horse_id: string | null; date: string; item: "heu" | "stroh" | "pellets" | "heulage" | "kraftfutter" | "sonstiges";
+  label: string | null; quantity: number | null; unit: string | null; unit_price_eur: number | null; total_eur: number;
+  supplier: string | null; receipt_path: string | null; notes: string | null; created_at: string;
+};
 export type Weight = { id: string; horse_id: string; date: string; weight_kg: number | null; girth_cm: number | null; note: string | null };
 export type AiMessage = { id: string; kind: "chat" | "analyse"; role: "user" | "assistant"; content: string; created_at: string };
 
@@ -167,8 +172,8 @@ export function useSignedUrl(path: string | null | undefined) {
 
 // ---------- KI ----------
 
-export async function ai<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await sb.functions.invoke("ai", { body });
+export async function ai<T>(body: Record<string, unknown>, fn = "ai"): Promise<T> {
+  const { data, error } = await sb.functions.invoke(fn, { body });
   if (error) {
     // Fehlermeldung aus der Funktion lesen, falls vorhanden
     try {
