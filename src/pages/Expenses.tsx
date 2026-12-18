@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ai, fmtDate, fmtEur, FeedPurchase, HealthRecord, HoofCare, Horse, must, refreshAll, sb, today, uploadFile, useData, useSignedUrl } from "../lib/supabase";
 import { Busy, Empty, ErrorBox, Field, FilePick, PendingPhotos, Sheet } from "../components/ui";
 import { queuePhotos, saveEntry } from "../lib/offline";
+import { DictationInput, useSpeech } from "../components/Dictation";
 
 export const ITEMS: Record<FeedPurchase["item"], { label: string; icon: string; units: string[] }> = {
   heu: { label: "Heu", icon: "🌾", units: ["Rundballen", "Quaderballen", "Kleinballen", "kg"] },
@@ -11,7 +12,7 @@ export const ITEMS: Record<FeedPurchase["item"], { label: string; icon: string; 
   kraftfutter: { label: "Kraftfutter", icon: "🥣", units: ["Sack", "kg"] },
   sonstiges: { label: "Sonstiges", icon: "📦", units: ["Stück", "Sack", "kg"] },
 };
-const ITEM_KEYS = Object.keys(ITEMS) as FeedPurchase["item"][];
+export const ITEM_KEYS = Object.keys(ITEMS) as FeedPurchase["item"][];
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 
 const num = (s: string) => (s.trim() === "" ? null : Number(s.trim().replace(",", ".")));
@@ -202,52 +203,10 @@ type Prefill = {
   text: string;
 };
 
-// Web Speech API: in Safari als webkitSpeechRecognition. In der Home-Bildschirm-App nicht immer verfügbar,
-// deshalb gibt es immer auch das Textfeld (Diktat über das Mikrofon der iPhone-Tastatur).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Rec = any;
-const SpeechRec: (new () => Rec) | undefined =
-  typeof window !== "undefined" ? ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as (new () => Rec) | undefined : undefined;
-
 function VoiceSheet({ onClose, onResult }: { onClose: () => void; onResult: (p: Prefill) => void }) {
-  const [text, setText] = useState("");
-  const [listening, setListening] = useState(false);
-  const [canListen, setCanListen] = useState(!!SpeechRec);
+  const s = useSpeech();
+  const { text, stop, setErr } = s;
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const rec = useRef<Rec>(null);
-  const base = useRef("");
-  const area = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => () => rec.current?.abort?.(), []);
-
-  function start() {
-    if (!SpeechRec) return;
-    setErr(null);
-    try {
-      const r = new SpeechRec();
-      r.lang = "de-DE"; r.continuous = true; r.interimResults = true;
-      base.current = text ? text.trimEnd() + " " : "";
-      r.onresult = (e: Rec) => {
-        let t = "";
-        for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
-        setText(base.current + t);
-      };
-      r.onerror = (e: Rec) => {
-        setListening(false);
-        if (e.error === "no-speech" || e.error === "aborted") return;
-        setCanListen(false);
-        setErr("Die Spracherkennung ist hier nicht verfügbar. Tippe ins Textfeld und nutze das Mikrofon auf der Tastatur.");
-        area.current?.focus();
-      };
-      r.onend = () => setListening(false);
-      r.start();
-      rec.current = r; setListening(true);
-    } catch {
-      setCanListen(false); area.current?.focus();
-    }
-  }
-  function stop() { rec.current?.stop(); setListening(false); }
 
   async function parse() {
     stop();
@@ -263,17 +222,9 @@ function VoiceSheet({ onClose, onResult }: { onClose: () => void; onResult: (p: 
   return (
     <Sheet title="Kauf ansagen" onClose={onClose} footer={<button className="btn" disabled={busy || !text.trim()} onClick={parse}>{busy ? "Claude liest aus …" : "✨ Felder ausfüllen"}</button>}>
       <p className="muted small">Sag einfach, was du gekauft hast, zum Beispiel: „Heute 6 Rundballen Heu bei Hof Maier, 42 Euro pro Ballen, 1. Schnitt.“ Claude füllt danach alle Felder aus, du prüfst und speicherst.</p>
-      {canListen && (
-        <button className={`mic ${listening ? "on" : ""}`} onClick={listening ? stop : start} aria-label={listening ? "Aufnahme beenden" : "Aufnahme starten"}>
-          <span className="mic-icon">🎤</span>
-          <span>{listening ? "Ich höre zu … tippen zum Beenden" : "Tippen und sprechen"}</span>
-        </button>
-      )}
-      <Field label={canListen ? "Erkannter Text (kannst du korrigieren)" : "Text"} hint={canListen ? undefined : "Tippe ins Feld und dann auf das Mikrofon unten rechts auf der Tastatur."}>
-        <textarea ref={area} rows={4} value={text} onChange={(e) => setText(e.target.value)} autoFocus={!canListen} placeholder="z. B. 10 Sack Pellets bei Raiffeisen für 8,90 das Stück" />
-      </Field>
+      <DictationInput s={s} placeholder="z. B. 10 Sack Pellets bei Raiffeisen für 8,90 das Stück" />
       <Busy on={busy}>Claude liest die Angaben aus …</Busy>
-      <ErrorBox error={err} />
+      <ErrorBox error={s.err} />
     </Sheet>
   );
 }
