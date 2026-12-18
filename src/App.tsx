@@ -115,7 +115,7 @@ function Main() {
       {toast && <div className="toast" role="status" onClick={() => setToast(null)}>{toast}</div>}
 
       <main className="page">
-        {tab === "heute" && <Today horse={horse} go={setTab} />}
+        {tab === "heute" && <Today horse={horse} horses={list} go={setTab} />}
         {tab === "training" && <Training horse={horse} />}
         {tab === "tagebuch" && <Diary horse={horse} />}
         {tab === "gesundheit" && <Health horse={horse} />}

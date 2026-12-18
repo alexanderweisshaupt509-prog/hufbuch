@@ -12,11 +12,11 @@ import { Busy, Empty, ErrorBox, Field, FilePick, HorseshoeIcon, MediaStrip, Pend
 
 type Seg = "uebersicht" | "tierarzt" | "huf" | "hufcheck" | "rechnungen" | "gewicht" | "fragen";
 
-const HEALTH_TYPES: Record<string, string> = {
+export const HEALTH_TYPES: Record<string, string> = {
   tierarzt: "Tierarzt", impfung: "Impfung", wurmkur: "Wurmkur", zahn: "Zahnkontrolle", krankheit: "Krankheit", sonstiges: "Sonstiges",
 };
-const REASONS = ["Routine", "Impfung", "Zahnkontrolle", "Lahmheit", "Kolik", "Verletzung", "Hufrehe", "Husten", "Haut", "Augen", "Sonstiges"];
-const HOOF_MEASURES = ["Ausschneiden", "Raspeln", "Beschlag", "Hufschuhe", "Strahlpflege", "Hufrehe-Kontrolle", "Hufgeschwür", "Röntgen"];
+export const REASONS = ["Routine", "Impfung", "Zahnkontrolle", "Lahmheit", "Kolik", "Verletzung", "Hufrehe", "Husten", "Haut", "Augen", "Sonstiges"];
+export const HOOF_MEASURES = ["Ausschneiden", "Raspeln", "Beschlag", "Hufschuhe", "Strahlpflege", "Hufrehe-Kontrolle", "Hufgeschwür", "Röntgen"];
 
 export default function Health({ horse }: { horse: Horse }) {
   const [seg, setSeg] = useState<Seg>("uebersicht");

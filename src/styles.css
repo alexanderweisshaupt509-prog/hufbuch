@@ -390,3 +390,14 @@ details.card summary { cursor: pointer; color: var(--muted); }
 .cmp-range:focus { outline: none; }
 .cmp-range { padding: 0; height: 28px; border: none; background: none; accent-color: var(--accent-2); -webkit-appearance: auto; appearance: auto; }
 .cmp-meta { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); }
+
+/* Diktat auf der Startseite */
+.btn.dictate-btn { width: 100%; flex-wrap: wrap; row-gap: 0; margin-top: 10px; padding-top: 8px; padding-bottom: 8px; }
+.dictate-sub { flex-basis: 100%; text-align: center; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-weight: 500; font-size: 13px; opacity: 0.7; }
+.dictate-card { padding-top: 12px; }
+.dictate-card.off .dictate-art { opacity: 0.55; }
+.dictate-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.dictate-check { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); background: var(--card); color: var(--on-accent); font-weight: 700; font-size: 18px; display: grid; place-items: center; }
+.dictate-check.on { background: var(--accent); border-color: var(--accent); }
+.dictate-art { flex: 1; font-weight: 700; }
+.dictate-card .error.small { margin-top: 6px; font-size: 13px; }

@@ -5,9 +5,11 @@ import { goalProgress } from "../lib/progress";
 import { Img, Progress } from "../components/ui";
 import { useDue } from "./Health";
 import SessionForm from "./SessionForm";
+import DictateEntry from "./DictateEntry";
 
-export default function Today({ horse, go }: { horse: Horse; go: (t: Tab) => void }) {
+export default function Today({ horse, horses, go }: { horse: Horse; horses: Horse[]; go: (t: Tab) => void }) {
   const [session, setSession] = useState(false);
+  const [dictate, setDictate] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const due = useDue(horse);
   const data = useData(async () => {
@@ -43,6 +45,10 @@ export default function Today({ horse, go }: { horse: Horse; go: (t: Tab) => voi
       <button className="btn big" onClick={() => setSession(true)}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M7 4l13 8-13 8z" /></svg>
         Training beginnen
+      </button>
+      <button className="btn big secondary dictate-btn" onClick={() => setDictate(true)}>
+        <span aria-hidden>🎤</span> Eintrag diktieren
+        <span className="dictate-sub">Tierarzt, Hufschmied, Kauf, Training …</span>
       </button>
 
       <div className="card hero-card">
@@ -93,6 +99,7 @@ export default function Today({ horse, go }: { horse: Horse; go: (t: Tab) => voi
         ))}
       </div>
 
+      {dictate && <DictateEntry horse={horse} horses={horses} onClose={() => setDictate(false)} onDone={setToast} />}
       {session && <SessionForm horse={horse} onClose={() => setSession(false)} onDone={setToast} />}
     </>
   );
