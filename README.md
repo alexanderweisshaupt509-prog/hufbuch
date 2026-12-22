@@ -9,6 +9,8 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   werden nach Aufnahmedatum einsortiert
 - **Gesundheit:** Tierarzt, Hufpflege (Schmied/selbst, Befund je Huf), Rechnungsscan mit Claude,
   Gewicht/Bauchumfang, Chat zur Historie, Musteranalyse (kein Ersatz für den Tierarzt)
+- **Wurmkur:** Einträge und nächster Termin für alle Pferde, Richtwert nach ESCCAP (ab 5 Jahren alle 6, jünger alle
+  3 Monate), Termin überschreibbar; gespeichert als `health_records` mit `type = wurmkur`
 - **Teilen:** Huf-Checks, Haltungs-/Zahn-Checks, Hufpflege, Tierarzt-Einträge, Tagebuch und Huf-Vergleich
   direkt übers iPhone-Teilen-Menü (Fotos + Text, z. B. WhatsApp) oder als Freigabelink (1/7/30 Tage,
   256-Bit-Token nur hinter `#`, in der DB nur als SHA-256-Hash, jederzeit beendbar unter Einstellungen)
