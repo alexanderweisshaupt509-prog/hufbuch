@@ -8,9 +8,11 @@ import BodyCheckPanel, { useBodyChecks } from "./BodyCheck";
 import { queuePhotos, saveEntry } from "../lib/offline";
 import ShareSheet from "../components/ShareSheet";
 import HoofCompare from "./HoofCompare";
+import Deworming from "./Deworming";
+import { nextDeworming } from "../lib/deworming";
 import { Busy, Empty, ErrorBox, Field, FilePick, HorseshoeIcon, MediaStrip, PendingPhotos, Segmented, Sheet } from "../components/ui";
 
-type Seg = "uebersicht" | "tierarzt" | "huf" | "hufcheck" | "rechnungen" | "gewicht" | "fragen";
+type Seg = "uebersicht" | "tierarzt" | "huf" | "hufcheck" | "wurmkur" | "rechnungen" | "gewicht" | "fragen";
 
 export const HEALTH_TYPES: Record<string, string> = {
   tierarzt: "Tierarzt", impfung: "Impfung", wurmkur: "Wurmkur", zahn: "Zahnkontrolle", krankheit: "Krankheit", sonstiges: "Sonstiges",
@@ -18,19 +20,20 @@ export const HEALTH_TYPES: Record<string, string> = {
 export const REASONS = ["Routine", "Impfung", "Zahnkontrolle", "Lahmheit", "Kolik", "Verletzung", "Hufrehe", "Husten", "Haut", "Augen", "Sonstiges"];
 export const HOOF_MEASURES = ["Ausschneiden", "Raspeln", "Beschlag", "Hufschuhe", "Strahlpflege", "Hufrehe-Kontrolle", "Hufgeschwür", "Röntgen"];
 
-export default function Health({ horse }: { horse: Horse }) {
+export default function Health({ horse, horses }: { horse: Horse; horses: Horse[] }) {
   const [seg, setSeg] = useState<Seg>("uebersicht");
   return (
     <>
       <div className="page-head"><h1>Gesundheit</h1></div>
       <Segmented value={seg} onChange={setSeg} options={[
         { value: "uebersicht", label: "Übersicht" }, { value: "tierarzt", label: "Tierarzt" }, { value: "huf", label: "Hufe" }, { value: "hufcheck", label: "KI-Checks" },
-        { value: "rechnungen", label: "Rechnungen" }, { value: "gewicht", label: "Gewicht" }, { value: "fragen", label: "Fragen" },
+        { value: "wurmkur", label: "Wurmkur" }, { value: "rechnungen", label: "Rechnungen" }, { value: "gewicht", label: "Gewicht" }, { value: "fragen", label: "Fragen" },
       ]} />
       {seg === "uebersicht" && <Overview horse={horse} go={setSeg} />}
       {seg === "tierarzt" && <VetList horse={horse} />}
       {seg === "huf" && <HoofList horse={horse} />}
       {seg === "hufcheck" && <ChecksHub horse={horse} />}
+      {seg === "wurmkur" && <Deworming horse={horse} horses={horses} />}
       {seg === "rechnungen" && <Invoices horse={horse} />}
       {seg === "gewicht" && <Weights horse={horse} />}
       {seg === "fragen" && <Ask horse={horse} />}
@@ -52,10 +55,15 @@ export function useDue(horse: Horse) {
       const d = lastHoof.next_date ?? addDays(lastHoof.date, horse.hoof_interval_weeks * 7);
       due.push({ label: "Hufpflege", date: d, days: daysUntil(d) });
     }
+    const lastWorm = health.find((h) => h.type === "wurmkur");
+    if (lastWorm) {
+      const d = nextDeworming(horse, lastWorm);
+      due.push({ label: "Wurmkur", date: d, days: daysUntil(d) });
+    }
     // je Typ nur den jüngsten Kontrolltermin
     const seen = new Set<string>();
     for (const h of health) {
-      if (!h.next_date) continue;
+      if (!h.next_date || h.type === "wurmkur") continue;
       const key = h.type + (h.reason ?? "");
       if (seen.has(key)) continue;
       seen.add(key);
@@ -67,7 +75,7 @@ export function useDue(horse: Horse) {
     const year = new Date().getFullYear().toString();
     const cost = [...health, ...hoof].filter((x) => x.date.startsWith(year)).reduce((s, x) => s + (Number(x.cost_eur) || 0), 0);
     return { due, cost, health, hoof };
-  }, [horse.id, horse.hoof_interval_weeks]);
+  }, [horse.id, horse.hoof_interval_weeks, horse.birth_date]);
 }
 
 function Overview({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {

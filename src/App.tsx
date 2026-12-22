@@ -118,7 +118,7 @@ function Main() {
         {tab === "heute" && <Today horse={horse} horses={list} go={setTab} />}
         {tab === "training" && <Training horse={horse} />}
         {tab === "tagebuch" && <Diary horse={horse} />}
-        {tab === "gesundheit" && <Health horse={horse} />}
+        {tab === "gesundheit" && <Health horse={horse} horses={list} />}
         {tab === "ausgaben" && <Expenses horses={list} />}
       </main>
 
