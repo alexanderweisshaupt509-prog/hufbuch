@@ -143,8 +143,15 @@ function HoofStatusCard({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {
 
 // ---------- Tierarzt ----------
 
+/** Öffnet das Original (Rechnung oder Befund), aus dem ein Eintrag stammt. */
+function SourceLink({ path }: { path: string }) {
+  const url = useSignedUrl(path);
+  if (!url) return <div className="muted small">📄 Dokument wird geladen …</div>;
+  return <div><a className="link small" href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>📄 Dokument öffnen</a></div>;
+}
+
 function VetList({ horse }: { horse: Horse }) {
-  const list = useData(() => must<HealthRecord[]>(sb.from("health_records").select("*").eq("horse_id", horse.id).order("date", { ascending: false })), [horse.id]);
+  const list = useData(() => must<(HealthRecord & { invoices: { file_path: string } | null })[]>(sb.from("health_records").select("*, invoices(file_path)").eq("horse_id", horse.id).order("date", { ascending: false })), [horse.id]);
   const [edit, setEdit] = useState<HealthRecord | "new" | null>(null);
   const [share, setShare] = useState<HealthRecord | null>(null);
   return (
@@ -163,7 +170,7 @@ function VetList({ horse }: { horse: Horse }) {
           {h.treatment && <p><strong>Maßnahmen:</strong> {h.treatment}</p>}
           {!!h.medications?.length && <p><strong>Medikamente:</strong> {h.medications.map((m) => [m.name, m.dosis, m.dauer].filter(Boolean).join(" ")).join("; ")}</p>}
           {h.next_date && <div className="muted small">Kontrolle: {fmtDate(h.next_date)}</div>}
-          {h.invoice_id && <div className="muted small">📄 aus Rechnung</div>}
+          {h.invoices && <SourceLink path={h.invoices.file_path} />}
           <button className="link small" onClick={(e) => { e.stopPropagation(); setShare(h); }}>📤 Teilen</button>
         </div>
       ))}
