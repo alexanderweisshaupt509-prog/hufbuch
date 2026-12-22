@@ -621,6 +621,14 @@ function Ask({ horse }: { horse: Horse }) {
     setBusy(null); refreshAll();
   }
 
+  async function clearChat() {
+    if (!confirm(`Fragen-Verlauf zu ${horse.name} löschen? Das lässt sich nicht rückgängig machen.`)) return;
+    setErr(null);
+    try { await must(sb.from("ai_messages").delete().eq("horse_id", horse.id).eq("kind", "chat")); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    refreshAll();
+  }
+
   const examples = [
     "Wann war die letzte Impfung?",
     `Wie oft hatte ${horse.name} dieses Jahr Probleme mit den Hufen?`,
@@ -646,6 +654,7 @@ function Ask({ horse }: { horse: Horse }) {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Frage zu ${horse.name} …`} disabled={!!busy} />
             <button className="btn small" disabled={!!busy || !q.trim()}>Senden</button>
           </form>
+          {chat.length > 0 && <button type="button" className="link" disabled={!!busy} onClick={clearChat}>Verlauf löschen</button>}
         </>
       ) : (
         <>
