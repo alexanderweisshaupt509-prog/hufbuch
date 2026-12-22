@@ -31,7 +31,7 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 - Edge Function `freigabe` (verify_jwt = false): liefert eine Freigabe nur bei gültigem, nicht abgelaufenem Link,
   Bild-Links 15 Minuten gültig. Migration `20261217130000_shares.sql`
 - Edge Function `paperless` (verify_jwt = false): nimmt Dokumente aus einem
-  Paperless-ngx-Workflow an und legt sie unter „Rechnungen“ zum Prüfen ab
+  Paperless-ngx-Workflow an und legt sie unter „Dokumente“ zum Prüfen ab
 - Edge Function `immich` (vorbereitet, nicht deployt): Proxy zu Immich
 - Hosting: GitHub Pages über `.github/workflows/pages.yml`
 
