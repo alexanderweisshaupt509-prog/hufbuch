@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ai, fmtDate, fmtEur, FeedPurchase, HealthRecord, HoofCare, Horse, must, refreshAll, sb, today, uploadFile, useData, useSignedUrl } from "../lib/supabase";
-import { Busy, Empty, ErrorBox, Field, FilePick, PendingPhotos, Sheet } from "../components/ui";
-import { queuePhotos, saveEntry } from "../lib/offline";
+import { ai, fmtDate, fmtEur, FeedPurchase, HealthRecord, HoofCare, Horse, must, refreshAll, sb, today, useData, useSignedUrl } from "../lib/supabase";
+import { Busy, Empty, ErrorBox, Field, Sheet } from "../components/ui";
+import { saveEntry } from "../lib/offline";
 import { DictationInput, useSpeech } from "../components/Dictation";
 
 export const ITEMS: Record<FeedPurchase["item"], { label: string; icon: string; units: string[] }> = {
@@ -241,7 +241,6 @@ function PurchaseForm({ horses, record, prefill, onClose, onSaved }: { horses: H
   });
   // Gesamtpreis wird aus Menge × Einzelpreis berechnet, bis er von Hand geändert wird.
   const [totalManual, setTotalManual] = useState(!!src && src.unit_price_eur == null && src.total_eur != null);
-  const [photo, setPhoto] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -277,18 +276,15 @@ function PurchaseForm({ horses, record, prefill, onClose, onSaved }: { horses: H
     if ((quantity != null && isNaN(quantity)) || (unitPrice != null && isNaN(unitPrice))) { setErr("Menge oder Preis ist keine Zahl."); return; }
     setBusy(true);
     try {
-      const receipt = await queuePhotos(photo.slice(0, 1), "belege", null);
-      const receipt_path = receipt[0]?.path ?? record?.receipt_path ?? null;
       const row = {
         date: f.date, item, label: item === "sonstiges" ? f.label || null : null,
         quantity, unit: quantity != null ? f.unit : null, unit_price_eur: unitPrice, total_eur: total,
-        supplier: f.supplier.trim() || null, horse_id: f.horse_id || null, notes: f.notes.trim() || null, receipt_path,
+        supplier: f.supplier.trim() || null, horse_id: f.horse_id || null, notes: f.notes.trim() || null,
       };
-      const res = await saveEntry({
-        label: `Kauf · ${ITEMS[item].label}`, horseId: f.horse_id || null, photos: receipt,
+      await saveEntry({
+        label: `Kauf · ${ITEMS[item].label}`, horseId: f.horse_id || null, photos: [],
         ops: [{ table: "feed_purchases", op: record ? "update" : "insert", row: { id: record?.id ?? crypto.randomUUID(), ...row } }],
       });
-      if (res.status === "gespeichert" && photo[0] && record?.receipt_path) await sb.storage.from("media").remove([record.receipt_path]);
       refreshAll(); onSaved(f.date); onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -344,9 +340,6 @@ function PurchaseForm({ horses, record, prefill, onClose, onSaved }: { horses: H
         </Field>
       )}
       <Field label="Notizen"><textarea rows={2} value={f.notes} onChange={set("notes")} placeholder="z. B. 1. Schnitt, Lieferung inkl." /></Field>
-      {photo[0]?.type.startsWith("image/") && <PendingPhotos files={photo} onRemove={() => setPhoto([])} />}
-      {photo[0] && !photo[0].type.startsWith("image/") && <div className="due-row"><span>🧾 {photo[0].name}</span><button className="link" onClick={() => setPhoto([])}>Entfernen</button></div>}
-      {!photo.length && <FilePick label={record?.receipt_path ? "🧾 Beleg ersetzen" : "🧾 Beleg fotografieren (optional)"} accept="image/*,application/pdf" multiple={false} onFiles={(x) => setPhoto(x.slice(0, 1))} />}
       <ErrorBox error={err} />
       {record && <button className="link danger" onClick={del}>Kauf löschen</button>}
     </Sheet>
