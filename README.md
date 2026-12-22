@@ -7,7 +7,7 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   Timer, Treffer x/10, Stimmung, Fotos. Übung wird automatisch „sicher“ bei 8 von 10 an 3 Tagen.
 - **Tagebuch:** Feed aus Trainings, Notizen, Gesundheit und Fotos; ältere Fotos aus der Mediathek
   werden nach Aufnahmedatum einsortiert
-- **Gesundheit:** Tierarzt, Hufpflege (Schmied/selbst, Befund je Huf), Rechnungsscan mit Claude,
+- **Gesundheit:** Tierarzt, Hufpflege (Schmied/selbst, Befund je Huf), Rechnungen aus Paperless mit Claude auslesen,
   Gewicht/Bauchumfang, Chat zur Historie, Musteranalyse (kein Ersatz für den Tierarzt)
 - **Wurmkur:** Einträge und nächster Termin für alle Pferde, Richtwert nach ESCCAP (ab 5 Jahren alle 6, jünger alle
   3 Monate), Termin überschreibbar; gespeichert als `health_records` mit `type = wurmkur`
@@ -18,8 +18,8 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   in einer Warteschlange (IndexedDB) und werden automatisch übertragen; zuletzt gesehene Daten und Fotos
   bleiben über den Service Worker lesbar. KI-Funktionen brauchen Netz.
 - **Huf-Vergleich:** zwei Huf-Fotos gleicher Perspektive nebeneinander oder per Schieberegler
-- **Ausgaben:** Käufe von Heu, Stroh, Pellets & Co. mit Menge, Einzel- und Gesamtpreis, Händler und
-  optionalem Beleg, auch per Spracheingabe („Ansagen“, Claude füllt die Felder); Monatsbalken, Summen je Art mit Durchschnittspreis, Jahresgesamt inkl. Tierarzt
+- **Ausgaben:** Käufe von Heu, Stroh, Pellets & Co. mit Menge, Einzel- und Gesamtpreis, Händler,
+  auch per Spracheingabe („Ansagen“, Claude füllt die Felder); Monatsbalken, Summen je Art mit Durchschnittspreis, Jahresgesamt inkl. Tierarzt
   und Hufpflege
 
 ## Technik

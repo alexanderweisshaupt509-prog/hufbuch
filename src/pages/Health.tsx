@@ -1,7 +1,7 @@
 import { ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays, addPhotos, ai, AiMessage, daysUntil, fmtDate, fmtEur, HealthRecord, HoofCare, Horse, Invoice, InvoiceAI,
-  must, refreshAll, sb, today, uploadFile, useData, useSignedUrl, Weight,
+  must, refreshAll, sb, today, useData, useSignedUrl, Weight,
 } from "../lib/supabase";
 import HoofCheckPanel, { HOOF_NAMES, HoofKey, useHoofStatus } from "./HoofCheck";
 import BodyCheckPanel, { useBodyChecks } from "./BodyCheck";
@@ -414,26 +414,6 @@ function Invoices({ horse }: { horse: Horse }) {
   const [err, setErr] = useState<string | null>(null);
   const [review, setReview] = useState<Invoice | null>(null);
 
-  async function handle(files: File[]) {
-    setErr(null);
-    let i = 0;
-    for (const file of files) {
-      i++;
-      try {
-        setProgress(`Rechnung ${i} von ${files.length} wird hochgeladen …`);
-        const { path, mime } = await uploadFile(file, "rechnungen", 2200);
-        const inv = await must<Invoice>(sb.from("invoices").insert({ horse_id: horse.id, file_path: path, mime }).select().single());
-        refreshAll();
-        setProgress(`Rechnung ${i} von ${files.length}: KI liest aus …`);
-        await ai({ action: "scan_invoice", invoice_id: inv.id });
-      } catch (e) {
-        setErr(`Rechnung ${i}: ${e instanceof Error ? e.message : String(e)}`);
-      }
-      refreshAll();
-    }
-    setProgress(null);
-  }
-
   async function retry(inv: Invoice) {
     setProgress("KI liest aus …"); setErr(null);
     try { await ai({ action: "scan_invoice", invoice_id: inv.id }); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
@@ -446,11 +426,7 @@ function Invoices({ horse }: { horse: Horse }) {
   return (
     <>
       <div className="card">
-        <p className="muted small">Foto der Rechnung aufnehmen oder alte Rechnungen (Fotos oder PDFs aus E-Mails) auswählen. Die KI liest Datum, Praxis, Befund, Leistungen, Medikamente und Betrag aus. Du prüfst und bestätigst.</p>
-        <div className="actions">
-          <FilePick label="📷 Rechnung fotografieren" accept="image/*" capture multiple={false} onFiles={handle} className="btn" />
-          <FilePick label="📄 Fotos oder PDFs wählen" accept="image/*,application/pdf" onFiles={handle} />
-        </div>
+        <p className="muted small">Rechnungen kommen aus Paperless: dort einscannen und den Tag für {horse.name} vergeben, dann erscheinen sie hier. Mit „Jetzt auslesen“ liest die KI Datum, Praxis, Befund, Leistungen, Medikamente und Betrag aus. Du prüfst und bestätigst.</p>
       </div>
       <Busy on={!!progress}>{progress}</Busy>
       <ErrorBox error={err ?? list.error} />
