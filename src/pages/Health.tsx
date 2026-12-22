@@ -27,7 +27,7 @@ export default function Health({ horse, horses }: { horse: Horse; horses: Horse[
       <div className="page-head"><h1>Gesundheit</h1></div>
       <Segmented value={seg} onChange={setSeg} options={[
         { value: "uebersicht", label: "Übersicht" }, { value: "tierarzt", label: "Tierarzt" }, { value: "huf", label: "Hufe" }, { value: "hufcheck", label: "KI-Checks" },
-        { value: "wurmkur", label: "Wurmkur" }, { value: "rechnungen", label: "Rechnungen" }, { value: "gewicht", label: "Gewicht" }, { value: "fragen", label: "Fragen" },
+        { value: "wurmkur", label: "Wurmkur" }, { value: "rechnungen", label: "Dokumente" }, { value: "gewicht", label: "Gewicht" }, { value: "fragen", label: "Fragen" },
       ]} />
       {seg === "uebersicht" && <Overview horse={horse} go={setSeg} />}
       {seg === "tierarzt" && <VetList horse={horse} />}
@@ -84,7 +84,7 @@ function Overview({ horse, go }: { horse: Horse; go: (s: Seg) => void }) {
   return (
     <>
       <div className="actions grid4">
-        <button className="btn secondary" onClick={() => go("rechnungen")}>＋ Rechnung</button>
+        <button className="btn secondary" onClick={() => go("rechnungen")}>＋ Dokument</button>
         <button className="btn secondary" onClick={() => setForm("vet")}>＋ Tierarztbesuch</button>
         <button className="btn secondary" onClick={() => setForm("hoof")}>＋ Hufpflege</button>
         <button className="btn secondary" onClick={() => go("hufcheck")}>＋ KI-Check</button>
@@ -166,7 +166,7 @@ function VetList({ horse }: { horse: Horse }) {
     <>
       <button className="btn secondary" onClick={() => setEdit("new")}>＋ Eintrag</button>
       <ErrorBox error={list.error} />
-      {list.data?.length === 0 && <Empty>Noch keine Tierarzt-Einträge. Tipp: Alte Rechnungen unter „Rechnungen“ scannen.</Empty>}
+      {list.data?.length === 0 && <Empty>Noch keine Tierarzt-Einträge. Tipp: Alte Rechnungen findest du unter „Dokumente“.</Empty>}
       {list.data?.map((h) => (
         <div key={h.id} className="card tap" onClick={() => setEdit(h)}>
           <div className="goal-head">
@@ -406,7 +406,7 @@ export function HoofForm({ horse, record, prefill, invoiceId, onClose, onSaved }
   );
 }
 
-// ---------- Rechnungen ----------
+// ---------- Dokumente ----------
 
 function Invoices({ horse }: { horse: Horse }) {
   const list = useData(() => must<Invoice[]>(sb.from("invoices").select("*").eq("horse_id", horse.id).order("invoice_date", { ascending: false, nullsFirst: true })), [horse.id]);
@@ -426,7 +426,7 @@ function Invoices({ horse }: { horse: Horse }) {
   return (
     <>
       <div className="card">
-        <p className="muted small">Rechnungen kommen aus Paperless: dort einscannen und den Tag für {horse.name} vergeben, dann erscheinen sie hier. Mit „Jetzt auslesen“ liest die KI Datum, Praxis, Befund, Leistungen, Medikamente und Betrag aus. Du prüfst und bestätigst.</p>
+        <p className="muted small">Dokumente kommen aus Paperless: dort einscannen und den Tag für {horse.name} vergeben, dann erscheinen sie hier. Mit „Jetzt auslesen“ liest die KI Datum, Praxis, Befund, Leistungen, Medikamente und Betrag aus. Du prüfst und bestätigst. Das Auslesen ist auf Rechnungen ausgelegt.</p>
       </div>
       <Busy on={!!progress}>{progress}</Busy>
       <ErrorBox error={err ?? list.error} />
@@ -452,7 +452,7 @@ function Invoices({ horse }: { horse: Horse }) {
           </div>
         </div>
       ))}
-      {list.data?.length === 0 && !progress && <Empty>Noch keine Rechnungen.</Empty>}
+      {list.data?.length === 0 && !progress && <Empty>Noch keine Dokumente.</Empty>}
       {review && <InvoiceReview horse={horse} inv={review} onClose={() => setReview(null)} />}
     </>
   );
@@ -466,7 +466,7 @@ function InvoiceReview({ horse, inv, onClose }: { horse: Horse; inv: Invoice; on
   const markDone = async () => { await must(sb.from("invoices").update({ status: "geprueft" }).eq("id", inv.id)); refreshAll(); };
 
   async function del() {
-    if (!confirm("Rechnung löschen? Daraus erstellte Einträge bleiben erhalten.")) return;
+    if (!confirm("Dokument löschen? Daraus erstellte Einträge bleiben erhalten.")) return;
     await sb.storage.from("media").remove([inv.file_path]);
     await must(sb.from("invoices").delete().eq("id", inv.id));
     refreshAll(); onClose();
@@ -489,10 +489,10 @@ function InvoiceReview({ horse, inv, onClose }: { horse: Horse; inv: Invoice; on
   }
 
   return (
-    <Sheet title="Rechnung prüfen" onClose={onClose} footer={inv.status !== "geprueft" && a ? <button className="btn" onClick={() => setForm(true)}>Weiter: Eintrag anlegen</button> : undefined}>
+    <Sheet title="Dokument prüfen" onClose={onClose} footer={inv.status !== "geprueft" && a ? <button className="btn" onClick={() => setForm(true)}>Weiter: Eintrag anlegen</button> : undefined}>
       {url && (inv.mime === "application/pdf"
         ? <a className="btn secondary" href={url} target="_blank" rel="noreferrer">PDF öffnen</a>
-        : <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Rechnung" className="invoice-img" /></a>)}
+        : <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Dokument" className="invoice-img" /></a>)}
       {a && (
         <div className="card">
           <p><strong>{a.zusammenfassung}</strong></p>
@@ -514,10 +514,10 @@ function InvoiceReview({ horse, inv, onClose }: { horse: Horse; inv: Invoice; on
         <>
           <h3>Als Eintrag speichern unter</h3>
           <Segmented value={kind} onChange={setKind} options={[{ value: "tierarzt", label: "Tierarzt" }, { value: "hufpflege", label: "Hufpflege" }]} />
-          {inv.status === "duplikat" && <div className="warn">Diese Rechnung sieht wie ein Duplikat aus. Wenn ja, einfach löschen.</div>}
+          {inv.status === "duplikat" && <div className="warn">Dieses Dokument sieht wie ein Duplikat aus. Wenn ja, einfach löschen.</div>}
         </>
       )}
-      <button className="link danger" onClick={del}>Rechnung löschen</button>
+      <button className="link danger" onClick={del}>Dokument löschen</button>
     </Sheet>
   );
 }
