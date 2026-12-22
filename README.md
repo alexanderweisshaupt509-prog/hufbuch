@@ -30,7 +30,7 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 - Edge Function `kauf`: liest einen diktierten Futter-/Einstreukauf in Formularfelder aus
 - Edge Function `freigabe` (verify_jwt = false): liefert eine Freigabe nur bei gültigem, nicht abgelaufenem Link,
   Bild-Links 15 Minuten gültig. Migration `20261217130000_shares.sql`
-- Edge Function `paperless` (vorbereitet, nicht deployt, verify_jwt = false): nimmt Dokumente aus einem
+- Edge Function `paperless` (verify_jwt = false): nimmt Dokumente aus einem
   Paperless-ngx-Workflow an und legt sie unter „Rechnungen“ zum Prüfen ab
 - Edge Function `immich` (vorbereitet, nicht deployt): Proxy zu Immich
 - Hosting: GitHub Pages über `.github/workflows/pages.yml`
@@ -47,7 +47,9 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 2. Function `paperless` mit `verify_jwt = false` ausrollen.
 3. Paperless → Workflows: Auslöser „Dokument aktualisiert“ und „Dokument hinzugefügt“, Filter auf ein Schlagwort
    (z. B. `Hufbuch`). Aktion „Webhook“: URL `https://<projekt>.supabase.co/functions/v1/paperless`,
-   Parameter `id` = `{{ doc_id }}` (als Formulardaten, nicht JSON), Header `X-Hufbuch-Token` = Token, „Dokument anhängen“ an.
+   Parameter `id` = `{{ doc_id }}` (als Formulardaten, nicht JSON), Header `X-Hufbuch-Token` = Token, „Dokument einbeziehen“ an.
+4. Weiteres Tier: eigenes Schlagwort und zweiter Workflow mit demselben Token und dem zusätzlichen Parameter
+   `tier` = Name des Tiers im Hufbuch. Ohne `tier` geht das Dokument an das Tier aus `PAPERLESS_HORSE_ID`.
 
 ## Lokal
 
