@@ -28,6 +28,8 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 - Edge Function `kauf`: liest einen diktierten Futter-/Einstreukauf in Formularfelder aus
 - Edge Function `freigabe` (verify_jwt = false): liefert eine Freigabe nur bei gültigem, nicht abgelaufenem Link,
   Bild-Links 15 Minuten gültig. Migration `20261217130000_shares.sql`
+- Edge Function `paperless` (vorbereitet, nicht deployt, verify_jwt = false): nimmt Dokumente aus einem
+  Paperless-ngx-Workflow an und legt sie unter „Rechnungen“ zum Prüfen ab
 - Edge Function `immich` (vorbereitet, nicht deployt): Proxy zu Immich
 - Hosting: GitHub Pages über `.github/workflows/pages.yml`
 
@@ -36,6 +38,14 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 1. Supabase → Edge Functions → Secrets: `ANTHROPIC_API_KEY` setzen.
 2. Supabase → Authentication → URL Configuration: Site URL auf die GitHub-Pages-Adresse setzen.
 3. GitHub → Settings → Pages → Source: „GitHub Actions“.
+
+### Paperless-ngx anbinden (optional)
+
+1. Supabase → Edge Functions → Secrets: `PAPERLESS_TOKEN` (Zufallswert, mind. 32 Zeichen) und `PAPERLESS_HORSE_ID`.
+2. Function `paperless` mit `verify_jwt = false` ausrollen.
+3. Paperless → Workflows: Auslöser „Dokument aktualisiert“ und „Dokument hinzugefügt“, Filter auf ein Schlagwort
+   (z. B. `Hufbuch`). Aktion „Webhook“: URL `https://<projekt>.supabase.co/functions/v1/paperless`,
+   Parameter `id` = `{{ doc_id }}` (als Formulardaten, nicht JSON), Header `X-Hufbuch-Token` = Token, „Dokument anhängen“ an.
 
 ## Lokal
 
