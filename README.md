@@ -31,8 +31,7 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 - Edge Function `freigabe` (verify_jwt = false): liefert eine Freigabe nur bei gültigem, nicht abgelaufenem Link,
   Bild-Links 15 Minuten gültig. Migration `20261217130000_shares.sql`
 - Edge Function `paperless` (verify_jwt = false): nimmt Dokumente aus einem
-  Paperless-ngx-Workflow an und legt sie unter „Rechnungen“ zum Prüfen ab. Gibt umgekehrt in der App
-  hochgeladene Rechnungen und Kaufbelege an `scripts/paperless-abholen.sh` heraus
+  Paperless-ngx-Workflow an und legt sie unter „Rechnungen“ zum Prüfen ab
 - Edge Function `immich` (vorbereitet, nicht deployt): Proxy zu Immich
 - Hosting: GitHub Pages über `.github/workflows/pages.yml`
 
@@ -51,9 +50,6 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
    Parameter `id` = `{{ doc_id }}` (als Formulardaten, nicht JSON), Header `X-Hufbuch-Token` = Token, „Dokument einbeziehen“ an.
 4. Weiteres Tier: eigenes Schlagwort und zweiter Workflow mit demselben Token und dem zusätzlichen Parameter
    `tier` = Name des Tiers im Hufbuch. Ohne `tier` geht das Dokument an das Tier aus `PAPERLESS_HORSE_ID`.
-5. App → Paperless: `scripts/paperless-abholen.sh` auf dem Homeserver regelmäßig ausführen (Unraid: Plugin
-   „User Scripts“, Zeitplan `*/10 * * * *`). Oben im Skript Token und Consume-Ordner eintragen. Das Skript legt neue
-   Dokumente im Consume-Ordner ab. Dokumente, die aus Paperless kamen, überträgt es nicht zurück.
 
 ## Lokal
 
