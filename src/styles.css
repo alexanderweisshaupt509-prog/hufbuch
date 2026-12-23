@@ -60,6 +60,12 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
   background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); outline-offset: 0; }
 textarea { resize: vertical; }
+input[type="checkbox"] {
+  flex: none; width: 24px; height: 24px; padding: 0; border-radius: 7px; border: 2px solid var(--muted); background-position: center; background-repeat: no-repeat;
+}
+input[type="checkbox"]:checked { background-color: #3b2559; border-color: #3b2559; background-size: 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f7c6d9' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l5 5L19 7'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { input[type="checkbox"]:checked { border-color: var(--accent); } }
 
 .splash { display: grid; place-items: center; min-height: 100vh; font-family: var(--display); font-size: 30px; font-weight: 700; color: var(--ink); }
 
