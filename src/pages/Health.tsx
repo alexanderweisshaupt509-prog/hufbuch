@@ -22,14 +22,19 @@ export const HOOF_MEASURES = ["Ausschneiden", "Raspeln", "Beschlag", "Hufschuhe"
 
 export default function Health({ horse, horses }: { horse: Horse; horses: Horse[] }) {
   const [seg, setSeg] = useState<Seg>("uebersicht");
+  // Über einen Knopf der Übersicht geöffnet: Rückweg anbieten.
+  const [fromOverview, setFromOverview] = useState(false);
+  const pick = (s: Seg) => { setSeg(s); setFromOverview(false); };
+  const open = (s: Seg) => { setSeg(s); setFromOverview(true); window.scrollTo(0, 0); };
   return (
     <>
       <div className="page-head"><h1>Gesundheit</h1></div>
-      <Segmented value={seg} onChange={setSeg} options={[
+      <Segmented value={seg} onChange={pick} options={[
         { value: "uebersicht", label: "Übersicht" }, { value: "tierarzt", label: "Tierarzt" }, { value: "huf", label: "Hufe" }, { value: "hufcheck", label: "KI-Checks" },
         { value: "wurmkur", label: "Wurmkur" }, { value: "rechnungen", label: "Dokumente" }, { value: "gewicht", label: "Gewicht" }, { value: "fragen", label: "Fragen" },
       ]} />
-      {seg === "uebersicht" && <Overview horse={horse} go={setSeg} />}
+      {fromOverview && <button className="link" onClick={() => pick("uebersicht")}>‹ Zurück zur Übersicht</button>}
+      {seg === "uebersicht" && <Overview horse={horse} go={open} />}
       {seg === "tierarzt" && <VetList horse={horse} />}
       {seg === "huf" && <HoofList horse={horse} />}
       {seg === "hufcheck" && <ChecksHub horse={horse} />}
@@ -465,6 +470,9 @@ function InvoiceReview({ horse, inv, onClose }: { horse: Horse; inv: Invoice; on
   const [form, setForm] = useState(false);
   const markDone = async () => { await must(sb.from("invoices").update({ status: "geprueft" }).eq("id", inv.id)); refreshAll(); };
 
+  // „Abbrechen“ im Formular führt zurück zum Dokument, Speichern schließt beides.
+  const saved = () => { void markDone(); onClose(); };
+
   async function del() {
     if (!confirm("Dokument löschen? Daraus erstellte Einträge bleiben erhalten.")) return;
     await sb.storage.from("media").remove([inv.file_path]);
@@ -475,13 +483,13 @@ function InvoiceReview({ horse, inv, onClose }: { horse: Horse; inv: Invoice; on
   if (form && a) {
     const leistungen = a.leistungen.map((l) => l.bezeichnung).join(", ");
     return kind === "tierarzt" ? (
-      <VetForm horse={horse} invoiceId={inv.id} onClose={onClose} onSaved={markDone} prefill={{
+      <VetForm horse={horse} invoiceId={inv.id} onClose={() => setForm(false)} onSaved={saved} prefill={{
         date: a.datum ?? today(), type: /impf/i.test(a.anlass ?? leistungen) ? "impfung" : /wurm/i.test(a.anlass ?? leistungen) ? "wurmkur" : /zahn/i.test(a.anlass ?? leistungen) ? "zahn" : "tierarzt",
         practice: a.praxis, vet: a.tierarzt, reason: a.anlass, diagnosis: a.diagnose, treatment: leistungen,
         medications: a.medikamente, cost_eur: a.betrag_brutto, next_date: a.naechster_termin,
       }} />
     ) : (
-      <HoofForm horse={horse} invoiceId={inv.id} onClose={onClose} onSaved={markDone} prefill={{
+      <HoofForm horse={horse} invoiceId={inv.id} onClose={() => setForm(false)} onSaved={saved} prefill={{
         date: a.datum ?? today(), done_by: "schmied", farrier_name: a.praxis ?? a.tierarzt,
         measures: a.hufpflege_massnahmen.length ? a.hufpflege_massnahmen : ["Ausschneiden"], cost_eur: a.betrag_brutto, next_date: a.naechster_termin,
       }} />

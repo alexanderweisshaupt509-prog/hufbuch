@@ -151,7 +151,7 @@ function Main() {
 function QueueSheet({ jobs, online, onClose }: { jobs: Job[]; online: boolean; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Sheet title="Noch nicht übertragen" onClose={onClose} footer={
+    <Sheet title="Noch nicht übertragen" onClose={onClose} closeLabel="Schließen" footer={
       <button className="btn" disabled={!online || busy} onClick={async () => { setBusy(true); await flush(); setBusy(false); }}>
         {!online ? "Wartet auf Netz" : busy ? "Wird übertragen …" : "Jetzt übertragen"}
       </button>

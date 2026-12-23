@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ai, fmtDate, fmtEur, FeedPurchase, HealthRecord, HoofCare, Horse, must, refreshAll, sb, today, useData, useSignedUrl } from "../lib/supabase";
-import { Busy, Empty, ErrorBox, Field, Sheet } from "../components/ui";
+import { Busy, Empty, ErrorBox, Field, Sheet, useAlive } from "../components/ui";
 import { saveEntry } from "../lib/offline";
 import { DictationInput, useSpeech } from "../components/Dictation";
 
@@ -205,6 +205,7 @@ type Prefill = {
 
 function VoiceSheet({ onClose, onResult }: { onClose: () => void; onResult: (p: Prefill) => void }) {
   const s = useSpeech();
+  const alive = useAlive();
   const { text, stop, setErr } = s;
   const [busy, setBusy] = useState(false);
 
@@ -215,7 +216,7 @@ function VoiceSheet({ onClose, onResult }: { onClose: () => void; onResult: (p: 
       const { data: prev } = await sb.from("feed_purchases").select("supplier").not("supplier", "is", null).order("date", { ascending: false }).limit(100);
       const suppliers = [...new Set((prev ?? []).map((p: { supplier: string | null }) => p.supplier).filter(Boolean))];
       const r = await ai<Omit<Prefill, "text">>({ text, today: today(), suppliers }, "kauf");
-      onResult({ ...r, text });
+      if (alive.current) onResult({ ...r, text });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
 
