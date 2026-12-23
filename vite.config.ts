@@ -12,6 +12,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      injectRegister: false, // Registrierung in src/lib/update.ts
       includeAssets: ["apple-touch-icon.png"],
       manifest: {
         name: "Hufbuch",
@@ -30,6 +31,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true, // neue Version sofort aktivieren, das Neuladen steuert src/lib/update.ts
+        clientsClaim: true,
         navigateFallback: `${base}index.html`,
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         runtimeCaching: [
