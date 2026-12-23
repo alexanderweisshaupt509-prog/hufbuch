@@ -23,9 +23,10 @@ export function Sheet({ title, onClose, children, footer, closeLabel = footer ? 
     const fit = () => {
       const el = backdrop.current;
       if (!el) return;
-      const zoomed = vv.scale > 1.01;
-      el.style.top = zoomed ? "" : `${vv.offsetTop}px`;
-      el.style.height = zoomed ? "" : `${vv.height}px`;
+      // Nur bei offener Tastatur eingreifen: Danach meldet iOS teils noch eine alte Verschiebung.
+      const keyboard = vv.scale <= 1.01 && vv.height < document.documentElement.clientHeight - 100;
+      el.style.top = keyboard ? `${vv.offsetTop}px` : "";
+      el.style.height = keyboard ? `${vv.height}px` : "";
     };
     fit();
     vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
