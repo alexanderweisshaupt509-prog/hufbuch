@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import {
   ai, fmtDate, HoofCare, Horse, Media, must, refreshAll, sb, today, uploadFile, useData,
 } from "../lib/supabase";
-import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, Segmented, Sheet } from "../components/ui";
+import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, Segmented, Sheet, useAlive } from "../components/ui";
 import ShareSheet from "../components/ShareSheet";
 import HoofCompare from "./HoofCompare";
 import { DRINGLICHKEIT, HUFWISSEN, HufEintrag, KATEGORIEN, Kategorie } from "../../supabase/functions/ai/hufwissen";
@@ -198,6 +198,7 @@ export function Choice({ label, value, options, onChange }: { label: string; val
 
 function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: HoofCheckRow[]; onClose: () => void; onDone: (c: HoofCheckRow) => void }) {
   const lastCare = useData(() => must<HoofCare[]>(sb.from("hoof_care").select("*").eq("horse_id", horse.id).order("date", { ascending: false }).limit(1)), [horse.id]);
+  const alive = useAlive();
   const [step, setStep] = useState<1 | 2>(1);
   const [hoof, setHoof] = useState<HoofKey | null>(null);
   const [photos, setPhotos] = useState<Partial<Record<View, File>>>({});
@@ -236,7 +237,8 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
       setBusy("Claude sieht sich den Huf an. Das dauert etwa eine Minute …");
       const { result } = await ai<{ result: HoofResult }>({ action: "hoof_check", check_id: check.id });
       refreshAll();
-      onDone({ ...check, result, ampel: result.ampel, status: "fertig" });
+      // Fenster inzwischen geschlossen: Ergebnis nicht aufdrängen, es steht im Verlauf.
+      if (alive.current) onDone({ ...check, result, ampel: result.ampel, status: "fertig" });
     } catch (e) {
       setErr((e instanceof Error ? e.message : String(e)) + (check ? " Der Check ist gespeichert und kann im Verlauf erneut ausgewertet werden." : ""));
       refreshAll();
@@ -244,7 +246,7 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
   }
 
   return (
-    <Sheet title="Huf-Check" onClose={onClose} footer={
+    <Sheet title="Huf-Check" onClose={onClose} closeLabel={busy ? "Schließen" : "Abbrechen"} footer={
       step === 1
         ? <button className="btn" disabled={!hoof || !count} onClick={() => setStep(2)}>{!hoof ? "Huf wählen" : !count ? "Mindestens ein Foto" : "Weiter: Fragen"}</button>
         : <button className="btn" disabled={!!busy} onClick={submit}>{busy ? "Läuft …" : "Auswerten lassen"}</button>
@@ -287,6 +289,7 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
             <div className="alert"><strong>Das sind Warnzeichen.</strong> Bitte jetzt den Tierarzt anrufen. Den Check kannst du trotzdem zur Dokumentation speichern.</div>
           )}
           <Busy on={!!busy}>{busy}</Busy>
+          {busy && <p className="muted small">Du kannst das Fenster schließen. Solange die App offen bleibt, läuft der Check weiter und erscheint danach im Verlauf.</p>}
           <ErrorBox error={err} />
         </>
       )}

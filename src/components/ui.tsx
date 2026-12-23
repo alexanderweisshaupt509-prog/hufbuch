@@ -1,24 +1,60 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Media, must, sb, useData, useSignedUrl, fmtDate, refreshAll } from "../lib/supabase";
 
-export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+/**
+ * Fenster von unten. Unten steht immer ein Knopf zum Verlassen: „Abbrechen“, wenn es etwas zu speichern
+ * oder zu starten gibt (footer), sonst „Schließen“. Oben rechts zusätzlich ein ✕.
+ */
+export function Sheet({ title, onClose, children, footer, closeLabel = footer ? "Abbrechen" : "Schließen" }: {
+  title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; closeLabel?: string;
+}) {
+  const backdrop = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const before = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = ""; };
+    return () => { document.body.style.overflow = before; };
   }, []);
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
+  // Safari schiebt bei offener Tastatur feste Elemente aus dem Bild. Deshalb das Fenster an den
+  // wirklich sichtbaren Bereich anpassen, damit Kopf- und Fußzeile immer erreichbar bleiben.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => {
+      const el = backdrop.current;
+      if (!el) return;
+      const zoomed = vv.scale > 1.01;
+      el.style.top = zoomed ? "" : `${vv.offsetTop}px`;
+      el.style.height = zoomed ? "" : `${vv.height}px`;
+    };
+    fit();
+    vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
+    return () => { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); };
+  }, []);
+  // Direkt an <body>: In einer antippbaren Karte (transform bei :active) säße das Fenster sonst in der Karte fest.
+  return createPortal(
+    <div ref={backdrop} className="sheet-backdrop" onClick={(e) => { e.stopPropagation(); onClose(); }}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="sheet-head">
-          <button className="link" onClick={onClose}>Abbrechen</button>
           <strong>{title}</strong>
-          <span style={{ width: 70 }} />
+          <button type="button" className="sheet-x" onClick={onClose} aria-label={`${title} schließen`}>✕</button>
         </div>
         <div className="sheet-body">{children}</div>
-        {footer && <div className="sheet-foot">{footer}</div>}
+        <div className="sheet-foot">
+          <button type="button" className="btn secondary" onClick={onClose}>{closeLabel}</button>
+          {footer}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
+}
+
+/** false, sobald die Komponente geschlossen wurde. Für Abläufe, die nach „Abbrechen“ noch zu Ende laufen. */
+export function useAlive() {
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  return alive;
 }
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
@@ -117,15 +153,16 @@ export function Lightbox({ media, onClose }: { media: Media; onClose: () => void
     refreshAll();
     onClose();
   }
-  return (
-    <div className="lightbox" onClick={onClose}>
+  return createPortal(
+    <div className="lightbox" onClick={(e) => { e.stopPropagation(); onClose(); }}>
       {url && <img src={url} alt="" crossOrigin="anonymous" />}
       <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
         <span>{fmtDate(media.taken_at ?? media.created_at)}</span>
         <button className="link danger" disabled={busy} onClick={del}>Löschen</button>
         <button className="link" onClick={onClose}>Schließen</button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -136,7 +173,7 @@ export function MediaStrip({ refType, refId }: { refType: string; refId: string 
   return (
     <>
       <div className="thumbs">
-        {data.map((m) => <div key={m.id} className="thumb"><Img path={m.path} onClick={() => setOpen(m)} /></div>)}
+        {data.map((m) => <div key={m.id} className="thumb" onClick={(e) => e.stopPropagation()}><Img path={m.path} onClick={() => setOpen(m)} /></div>)}
       </div>
       {open && <Lightbox media={open} onClose={() => setOpen(null)} />}
     </>
