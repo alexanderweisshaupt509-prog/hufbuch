@@ -1,0 +1,25 @@
+# Hufbuch – Foto-Zugang. Steht vor Immich und lässt nur die Foto-Aufrufe der App durch.
+# Alles andere, auch die Anmeldeseite von Immich, antwortet mit 404.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	@hufbuch {
+		# Ohne Schlüssel oder mit weniger als 32 Zeichen bleibt der Zugang zu.
+		expression `{env.HUFBUCH_TOKEN}.size() >= 32 && {header.X-Hufbuch-Token} == {env.HUFBUCH_TOKEN}`
+		path_regexp ^/api/(assets|assets/[0-9a-f-]{36}|assets/[0-9a-f-]{36}/original|albums|albums/[0-9a-f-]{36}/assets|trash/restore/assets)$
+	}
+	handle @hufbuch {
+		request_body {
+			max_size 30MB
+		}
+		reverse_proxy {$IMMICH_ADRESSE} {
+			header_up -X-Hufbuch-Token
+		}
+	}
+	handle {
+		respond 404
+	}
+}

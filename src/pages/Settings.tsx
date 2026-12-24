@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { clearUrlCache, fmtDate, Horse, sb, useData } from "../lib/supabase";
 import { loadShares, revokeShare } from "../lib/share";
 import { clearQueue, pendingJobs } from "../lib/offline";
+import { immichStatus, syncImmich } from "../lib/immich";
 import { ErrorBox, Field, Img, Sheet } from "../components/ui";
 import HorseForm from "./HorseForm";
 
@@ -51,6 +52,8 @@ export default function Settings({ horses, current, onClose, onSelect, reload }:
 
         <SharesList horses={horses} />
 
+        <PhotoStorage />
+
         <h3>Konto</h3>
         <p className="muted small">Angemeldet als {email}</p>
         <Field label="Neues Passwort"><input type="password" autoComplete="new-password" minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
@@ -66,6 +69,36 @@ export default function Settings({ horses, current, onClose, onSelect, reload }:
           onClose={() => setEdit(null)}
           onSaved={(h) => { reload(); if (edit === "new") onSelect(h.id); }}
         />
+      )}
+    </>
+  );
+}
+
+function PhotoStorage() {
+  const st = useData(immichStatus, []);
+  const [busy, setBusy] = useState(false);
+  const s = st.data;
+  const n = (x: number) => `${x} ${x === 1 ? "Foto" : "Fotos"}`;
+  async function now() {
+    setBusy(true);
+    await syncImmich();
+    setBusy(false);
+    st.reload();
+  }
+  return (
+    <>
+      <h3>Fotoablage</h3>
+      {!s && <p className="muted small">{st.error ? "Der Stand der Fotoablage ist gerade nicht abrufbar." : "Wird geprüft …"}</p>}
+      {s && !s.configured && <p className="muted small">Immich ist noch nicht verbunden. Fotos liegen im geschützten Speicher der App.</p>}
+      {s?.configured && (
+        <>
+          <p className="muted small">
+            {n(s.stored)} in Immich, Album „Hufbuch“.
+            {s.waiting > 0 && ` ${n(s.waiting)} ${s.waiting === 1 ? "wartet" : "warten"} noch auf die Übertragung und ${s.waiting === 1 ? "ist" : "sind"} so lange im geschützten Speicher der App sicher.`}
+          </p>
+          {s.problem && <div className="note">{s.problem}</div>}
+          {s.waiting > 0 && <button className="btn secondary" disabled={busy} onClick={now}>{busy ? "Überträgt …" : "Jetzt übertragen"}</button>}
+        </>
       )}
     </>
   );

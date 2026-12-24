@@ -32,7 +32,9 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   Bild-Links 15 Minuten gültig. Migration `20261217130000_shares.sql`
 - Edge Function `paperless` (verify_jwt = false): nimmt Dokumente aus einem
   Paperless-ngx-Workflow an und legt sie unter „Dokumente“ zum Prüfen ab
-- Edge Function `immich` (vorbereitet, nicht deployt): Proxy zu Immich
+- Edge Function `immich` (verify_jwt = false, prüft die Anmeldung selbst): zieht App-Fotos aus dem Bucket nach Immich um,
+  liefert sie über signierte Links (6 Stunden, in Freigaben 15 Minuten) und löscht sie. Secrets `IMMICH_URL`,
+  `IMMICH_API_KEY`, `IMMICH_GATE_TOKEN`; ohne sie bleiben die Fotos im Bucket. Zuordnung in der Tabelle `immich_photos`
 - Hosting: GitHub Pages über `.github/workflows/pages.yml`
 
 ## Einrichtung
@@ -50,6 +52,11 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
    Parameter `id` = `{{ doc_id }}` (als Formulardaten, nicht JSON), Header `X-Hufbuch-Token` = Token, „Dokument einbeziehen“ an.
 4. Weiteres Tier: eigenes Schlagwort und zweiter Workflow mit demselben Token und dem zusätzlichen Parameter
    `tier` = Name des Tiers im Hufbuch. Ohne `tier` geht das Dokument an das Tier aus `PAPERLESS_HORSE_ID`.
+
+### Immich anbinden (optional)
+
+Siehe [heimserver/immich-zugang/README.md](heimserver/immich-zugang/README.md). Ausrollen: Migration
+`20261224190000_immich_photos.sql`, dann die Functions `immich`, `freigabe` (beide verify_jwt = false) und `ai`.
 
 ## Lokal
 
