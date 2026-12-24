@@ -15,32 +15,68 @@ Auf dem iPhone ist nichts einzurichten, auch kein Tailscale.
 Die Fotos gehören dem Immich-Konto, unter dem der API-Schlüssel angelegt wird. Beide Schlüssel nicht in Chats oder
 ins Repo kopieren.
 
-## 2. Container auf Unraid
+## 2. Caddyfile auf den Server holen
 
-`Caddyfile` aus diesem Ordner nach `/mnt/user/appdata/hufbuch-zugang/Caddyfile` legen. Dann Docker → Add Container:
+Die Datei `Caddyfile` liegt im Repo neben dieser Anleitung. Sie muss auf dem Server liegen, **bevor** der Container
+angelegt wird. Sonst legt Docker an der Stelle einen leeren Ordner an, und der Container startet nicht.
+Im Unraid-Terminal:
 
-| Feld | Wert |
-| --- | --- |
-| Name | `hufbuch-zugang` |
-| Repository | `caddy:2-alpine` |
-| WebUI (erweiterte Ansicht) | `http://[IP]:[PORT:8080]` |
-| Port | Container `8080`, Host z. B. `8088` |
-| Pfad (nur lesen) | Container `/etc/caddy/Caddyfile`, Host `/mnt/user/appdata/hufbuch-zugang/Caddyfile` |
-| Variable `HUFBUCH_TOKEN` | Zugangs-Schlüssel (mindestens 32 Zeichen, sonst bleibt der Zugang zu) |
-| Variable `IMMICH_ADRESSE` | Adresse von Immich im Heimnetz, z. B. `http://<IP des Servers>:2283` |
-| Use Tailscale | an, Hostname `hufbuch-zugang`, Serve: **Funnel** |
+```bash
+mkdir -p /mnt/user/appdata/hufbuch-zugang
+wget -O /mnt/user/appdata/hufbuch-zugang/Caddyfile https://raw.githubusercontent.com/alexanderweisshaupt509-prog/hufbuch/fadc559dfc565122b5ff0d6e2d46e1ce7c5d38b1/heimserver/immich-zugang/Caddyfile
+cat /mnt/user/appdata/hufbuch-zugang/Caddyfile
+```
 
-Nach „Apply“ im Protokoll des Containers den Tailscale-Link öffnen und den Container bestätigen. In der
-Tailscale-Verwaltung müssen MagicDNS, HTTPS-Zertifikate und Funnel erlaubt sein. Die Adresse lautet dann
-`https://hufbuch-zugang.<dein-tailnet>.ts.net`. Bis sie von außen erreichbar ist, kann es rund 10 Minuten dauern.
+Der letzte Befehl zeigt den Inhalt, die erste Zeile beginnt mit „# Hufbuch – Foto-Zugang“. In der Datei ist nichts zu ändern.
 
-Prüfen: Die Adresse im Browser zeigt eine leere Seite mit Fehler 404. Das ist richtig so.
+## 3. Container auf Unraid anlegen
 
-## 3. Secrets in Supabase
+Docker → Add Container:
+
+- **Name:** `hufbuch-zugang`
+- **Repository:** `caddy:2-alpine`
+- **Network Type:** Bridge
+- **Privileged:** aus
+
+Dann ganz unten viermal auf „Add another Path, Port, Variable, Label or Device“ klicken, jeweils oben den
+„Config Type“ wählen, ausfüllen und mit „Add“ bestätigen:
+
+| Config Type | Name | Feld im Container | Wert |
+| --- | --- | --- | --- |
+| Port | Web | Container Port `8080` | Host Port `8088`, TCP |
+| Path | Caddyfile | Container Path `/etc/caddy/Caddyfile` | Host Path `/mnt/user/appdata/hufbuch-zugang/Caddyfile`, Access Mode Read Only |
+| Variable | Token | Key `HUFBUCH_TOKEN` | Zugangs-Schlüssel (mindestens 32 Zeichen, sonst bleibt der Zugang zu) |
+| Variable | Immich | Key `IMMICH_ADRESSE` | Adresse von Immich im Heimnetz, z. B. `http://<IP des Servers>:2283` |
+
+Ein WebUI-Feld ist nicht nötig, es wäre nur eine Verknüpfung. Mit „Apply“ starten und
+`http://<IP des Servers>:8088` öffnen: Eine leere Seite mit Fehler 404 ist richtig.
+
+## 4. Über Tailscale Funnel erreichbar machen
+
+In der Tailscale-Verwaltung müssen MagicDNS, HTTPS-Zertifikate und Funnel erlaubt sein. Dann einer der beiden Wege:
+
+**A. Vorhandener Tailscale-Container** (Name hier `tailscale`, Netzwerk `host`). Im Unraid-Terminal:
+
+```bash
+docker exec tailscale tailscale funnel --bg --https=8443 8088
+docker exec tailscale tailscale funnel status
+```
+
+Erscheint ein Link zum Freischalten von Funnel, diesen öffnen und bestätigen. Der zweite Befehl zeigt die Adresse,
+z. B. `https://<server>.<tailnet>.ts.net:8443`. Das `:8443` gehört dazu. Port 8443 statt 443, damit eine vorhandene
+Tailscale-Freigabe auf 443 privat bleibt. Wieder abschalten: `docker exec tailscale tailscale funnel --https=8443 off`
+
+**B. Schalter „Use Tailscale“** im Container-Formular, falls dein Unraid ihn anbietet: einschalten, Hostname
+`hufbuch-zugang`, Serve auf **Funnel**. Nach „Apply“ den Tailscale-Link im Protokoll des Containers bestätigen.
+Die Adresse lautet `https://hufbuch-zugang.<tailnet>.ts.net`.
+
+Bis die Adresse von außen erreichbar ist, kann es rund 10 Minuten dauern. Im Browser zeigt auch sie Fehler 404.
+
+## 5. Secrets in Supabase
 
 Edge Functions → Secrets:
 
-- `IMMICH_URL` = die `https://…ts.net`-Adresse
+- `IMMICH_URL` = die `https://…ts.net`-Adresse, bei Weg A mit `:8443`
 - `IMMICH_GATE_TOKEN` = Zugangs-Schlüssel
 - `IMMICH_API_KEY` = Immich-API-Schlüssel
 
