@@ -179,28 +179,75 @@ function persistUrls() {
   try { localStorage.setItem(URL_KEY, JSON.stringify([...urlCache].slice(-600))); } catch { /* Speicher voll: egal */ }
 }
 export function clearUrlCache() { urlCache.clear(); localStorage.removeItem(URL_KEY); }
+/** Gemerkte Links verwerfen, z. B. weil die Fotos inzwischen nach Immich umgezogen sind. */
+export function forgetUrls(paths: string[]) {
+  for (const p of paths) urlCache.delete(p);
+  persistUrls();
+}
 export async function signedUrl(path: string): Promise<string> {
   const hit = urlCache.get(path);
   if (hit && hit.exp > Date.now()) return hit.url;
-  const { data, error } = await sb.storage.from("media").createSignedUrl(path, 60 * 60 * 6);
-  if (error || !data) {
-    if (hit && isNetworkError(error ?? new Error("offline"))) return hit.url;
-    throw new Error(error?.message ?? "Keine URL");
+  let url: string;
+  try {
+    url = (await immichLink(path)) ?? (await storageLink(path));
+  } catch (e) {
+    if (hit && isNetworkError(e)) return hit.url;
+    throw e;
   }
   urlCache.delete(path);
-  urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 1000 * 60 * 60 * 5 });
+  urlCache.set(path, { url, exp: Date.now() + 1000 * 60 * 60 * 5 });
   persistUrls();
+  return url;
+}
+async function storageLink(path: string) {
+  const { data, error } = await sb.storage.from("media").createSignedUrl(path, 60 * 60 * 6);
+  if (error) throw error;
   return data.signedUrl;
 }
 
-export function useSignedUrl(path: string | null | undefined) {
+// Fotos, die schon in Immich liegen, liefert die Edge Function "immich". Die Anfragen aller Bilder einer
+// Ansicht werden kurz gesammelt, damit nicht jedes Foto einzeln nachfragt.
+let batch: { paths: Set<string>; result: Promise<Record<string, string>> } | null = null;
+function immichLink(path: string): Promise<string | null> {
+  if (!batch || batch.paths.size >= 40) {
+    const paths = new Set<string>();
+    const mine = { paths, result: new Promise<void>((r) => setTimeout(r, 25)).then(() => {
+      if (batch === mine) batch = null;
+      return immichLinks([...paths]);
+    }) };
+    batch = mine;
+  }
+  batch.paths.add(path);
+  return batch.result.then((links) => links[path] ?? null);
+}
+async function immichLinks(paths: string[]): Promise<Record<string, string>> {
+  const { data, error } = await sb.from("immich_photos").select("path").in("path", paths);
+  if (error) {
+    if (isNetworkError(error)) throw error;
+    return {}; // Tabelle noch nicht angelegt: Fotos liegen dann alle im Bucket
+  }
+  if (!data.length) return {};
+  return (await ai<{ links: Record<string, string> }>({ action: "links", paths: data.map((d) => d.path) }, "immich")).links;
+}
+
+/** Fotodateien löschen, egal ob sie noch im Bucket oder schon in Immich liegen (dort: Papierkorb). */
+export async function removePhotos(paths: string[]) {
+  if (!paths.length) return;
+  const { data } = await sb.from("immich_photos").select("path").in("path", paths);
+  if (data?.length) await ai({ action: "remove", paths: data.map((d) => d.path) }, "immich");
+  await sb.storage.from("media").remove(paths);
+  forgetUrls(paths);
+}
+
+/** "attempt" hochzählen, um nach einem Ladefehler einen frischen Link zu holen. */
+export function useSignedUrl(path: string | null | undefined, attempt = 0) {
   const [url, setUrl] = useState<string | null>(path ? urlCache.get(path)?.url ?? null : null);
   useEffect(() => {
     if (!path) { setUrl(null); return; }
     let alive = true;
     signedUrl(path).then((u) => alive && setUrl(u), () => alive && setUrl(null));
     return () => { alive = false; };
-  }, [path]);
+  }, [path, attempt]);
   return url;
 }
 

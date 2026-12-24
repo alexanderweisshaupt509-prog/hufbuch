@@ -7,6 +7,7 @@ import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import { HUFWISSEN, hufwissenAlsText } from "./hufwissen.ts";
 import { ANSPRECHPARTNER, answersAlsText, CHECKS, CheckKind, ruleAmpel as checkRuleAmpel } from "./checks.ts";
 import { wissenAlsText } from "./wissen.ts";
+import { loadPhoto } from "./fotos.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -306,7 +307,7 @@ async function photoBlocks(sb: SupabaseClient, checkId: string, label: string) {
   // deno-lint-ignore no-explicit-any
   const blocks: any[] = [];
   for (const m of media ?? []) {
-    const { data: file } = await sb.storage.from("media").download(m.path);
+    const file = await loadPhoto(sb, m.path);
     if (!file) continue;
     const mime = m.mime || file.type || "image/jpeg";
     if (!mime.startsWith("image/")) continue;
@@ -422,7 +423,7 @@ async function bodyPhotoBlocks(sb: SupabaseClient, checkId: string, label: strin
   // deno-lint-ignore no-explicit-any
   const blocks: any[] = [];
   for (const m of media ?? []) {
-    const { data: file } = await sb.storage.from("media").download(m.path);
+    const file = await loadPhoto(sb, m.path);
     if (!file) continue;
     const mime = m.mime || file.type || "image/jpeg";
     if (!mime.startsWith("image/")) continue;

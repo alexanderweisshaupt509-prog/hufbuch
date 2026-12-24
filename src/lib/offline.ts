@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { isNetworkError, prepareFile, refreshAll, sb, userId } from "./supabase";
 import { updateSkillsAfterSession } from "./progress";
+import { syncImmich } from "./immich";
 
 export type Op = { table: string; op: "insert" | "update"; row: Record<string, unknown> };
 export type QueuedPhoto = { path: string; blob: Blob; mime: string; media: Record<string, unknown> | null };
@@ -118,7 +119,7 @@ const running = new Set<string>();
 async function runOnce(job: Job) {
   if (running.has(job.id)) return [];
   running.add(job.id);
-  try { const r = await run(job); await delJob(job.id); return r; } finally { running.delete(job.id); }
+  try { const r = await run(job); await delJob(job.id); if (job.photos.length) void syncImmich(); return r; } finally { running.delete(job.id); }
 }
 
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e));
@@ -188,8 +189,15 @@ export async function discardJob(id: string) { await delJob(id); }
 export function startSync() {
   const go = () => { void flush(); };
   go();
+  void syncImmich();
   addEventListener("online", go);
-  const vis = () => { if (document.visibilityState === "visible") go(); };
+  let last = Date.now();
+  const vis = () => {
+    if (document.visibilityState !== "visible") return;
+    go();
+    // Fotos nachholen, die beim letzten Mal nicht nach Immich konnten
+    if (Date.now() - last > 60000) { last = Date.now(); void syncImmich(); }
+  };
   document.addEventListener("visibilitychange", vis);
   const t = setInterval(go, 30000);
   return () => { removeEventListener("online", go); document.removeEventListener("visibilitychange", vis); clearInterval(t); };

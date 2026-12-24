@@ -21,6 +21,22 @@ async function sha256(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Fotos, die schon in Immich liegen, liefert die Funktion "immich" über eigene kurzlebige Links (15 Minuten). */
+async function immichLinks(userId: string, paths: string[]): Promise<Record<string, string>> {
+  try {
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/immich`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "links", user_id: userId, paths }),
+      signal: AbortSignal.timeout(10000),
+    });
+    return res.ok ? (await res.json()).links ?? {} : {};
+  } catch (e) {
+    console.error("Immich-Links", e);
+    return {};
+  }
+}
+
 const GONE = "Dieser Link ist abgelaufen oder wurde beendet. Bitte frag nach einem neuen Link.";
 
 Deno.serve(async (req) => {
@@ -48,7 +64,10 @@ Deno.serve(async (req) => {
     if (paths.length) {
       const { data: signed, error: e2 } = await admin.storage.from("media").createSignedUrls(paths, 60 * 15);
       if (e2) throw e2;
-      images = (signed ?? []).filter((x) => x.signedUrl).map((x) => ({ url: x.signedUrl }));
+      const byPath = new Map((signed ?? []).filter((x) => x.signedUrl && !x.error).map((x) => [x.path, x.signedUrl]));
+      const moved = paths.filter((p) => !byPath.get(p));
+      if (moved.length) for (const [p, url] of Object.entries(await immichLinks(s.user_id, moved))) byPath.set(p, url);
+      images = paths.filter((p) => byPath.get(p)).map((p) => ({ url: byPath.get(p)! }));
     }
     await admin.rpc("share_viewed", { p_id: s.id });
 

@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Media, must, sb, useData, useSignedUrl, fmtDate, refreshAll } from "../lib/supabase";
+import { forgetUrls, Media, must, removePhotos, sb, useData, useSignedUrl, fmtDate, refreshAll } from "../lib/supabase";
 
 /**
  * Fenster von unten. Unten steht immer ein Knopf zum Verlassen: „Abbrechen“, wenn es etwas zu speichern
@@ -100,9 +100,13 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function Img({ path, alt = "", className, onClick }: { path: string | null | undefined; alt?: string; className?: string; onClick?: () => void }) {
-  const url = useSignedUrl(path);
-  if (!url) return <div className={`img-ph ${className ?? ""}`} onClick={onClick} />;
-  return <img src={url} alt={alt} className={className} loading="lazy" crossOrigin="anonymous" onClick={onClick} />;
+  const [failed, setFailed] = useState(0);
+  const url = useSignedUrl(path, failed);
+  useEffect(() => setFailed(0), [path]);
+  // Einmal mit frischem Link versuchen: Das Foto kann inzwischen nach Immich umgezogen sein.
+  const onError = () => { if (path && !failed) forgetUrls([path]); setFailed((n) => Math.min(n + 1, 2)); };
+  if (!url || failed > 1) return <div className={`img-ph ${className ?? ""}`} onClick={onClick} />;
+  return <img src={url} alt={alt} className={className} loading="lazy" crossOrigin="anonymous" onClick={onClick} onError={onError} />;
 }
 
 /** Dateiauswahl: auf dem iPhone bietet das Fotomediathek, Kamera und Dateien an. */
@@ -149,10 +153,15 @@ export function Lightbox({ media, onClose }: { media: Media; onClose: () => void
   async function del() {
     if (!confirm("Foto löschen?")) return;
     setBusy(true);
-    await sb.storage.from("media").remove([media.path]);
-    await must(sb.from("media").delete().eq("id", media.id));
-    refreshAll();
-    onClose();
+    try {
+      await removePhotos([media.path]);
+      await must(sb.from("media").delete().eq("id", media.id));
+      refreshAll();
+      onClose();
+    } catch (e) {
+      setBusy(false);
+      alert("Das Foto konnte nicht gelöscht werden. " + (e instanceof Error ? e.message : ""));
+    }
   }
   return createPortal(
     <div className="lightbox" onClick={(e) => { e.stopPropagation(); onClose(); }}>

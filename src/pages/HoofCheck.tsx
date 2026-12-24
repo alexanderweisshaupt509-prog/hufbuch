@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useState } from "react";
 import {
-  ai, fmtDate, HoofCare, Horse, Media, must, refreshAll, sb, today, uploadFile, useData,
+  ai, fmtDate, HoofCare, Horse, Media, must, refreshAll, removePhotos, sb, today, uploadFile, useData,
 } from "../lib/supabase";
+import { syncImmich } from "../lib/immich";
 import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, Segmented, Sheet, useAlive } from "../components/ui";
 import ShareSheet from "../components/ShareSheet";
 import HoofCompare from "./HoofCompare";
@@ -237,6 +238,7 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
       setBusy("Claude sieht sich den Huf an. Das dauert etwa eine Minute …");
       const { result } = await ai<{ result: HoofResult }>({ action: "hoof_check", check_id: check.id });
       refreshAll();
+      void syncImmich();
       // Fenster inzwischen geschlossen: Ergebnis nicht aufdrängen, es steht im Verlauf.
       if (alive.current) onDone({ ...check, result, ampel: result.ampel, status: "fertig" });
     } catch (e) {
@@ -343,7 +345,7 @@ function CheckResult({ horse, check, onClose }: { horse: Horse; check: HoofCheck
   async function del() {
     if (!confirm("Huf-Check mit Fotos löschen?")) return;
     const paths = (media.data ?? []).map((m) => m.path);
-    if (paths.length) await sb.storage.from("media").remove(paths);
+    await removePhotos(paths);
     await must(sb.from("media").delete().eq("ref_type", "hoof_check").eq("ref_id", check.id));
     await must(sb.from("hoof_checks").delete().eq("id", check.id));
     refreshAll(); onClose();

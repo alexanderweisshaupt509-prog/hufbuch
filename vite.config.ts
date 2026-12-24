@@ -50,7 +50,7 @@ export default defineConfig({
           {
             // Fotos: jede Datei hat einen eigenen, unveränderlichen Pfad. Der signierte Teil der Adresse
             // ändert sich, deshalb ohne Query-String vergleichen.
-            urlPattern: ({ url }) => url.hostname.endsWith(".supabase.co") && url.pathname.startsWith("/storage/v1/object/sign/"),
+            urlPattern: ({ url }) => url.hostname.endsWith(".supabase.co") && (url.pathname.startsWith("/storage/v1/object/sign/") || url.pathname.startsWith("/functions/v1/immich/foto/")),
             handler: "CacheFirst",
             options: {
               cacheName: "hufbuch-fotos",
