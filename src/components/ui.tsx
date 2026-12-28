@@ -99,14 +99,17 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }
 
-export function Img({ path, alt = "", className, onClick }: { path: string | null | undefined; alt?: string; className?: string; onClick?: () => void }) {
+export function Img({ path, alt = "", className, onClick, onLoad, onFail }: {
+  path: string | null | undefined; alt?: string; className?: string; onClick?: () => void;
+  onLoad?: (img: HTMLImageElement) => void; onFail?: () => void;
+}) {
   const [failed, setFailed] = useState(0);
   const url = useSignedUrl(path, failed);
   useEffect(() => setFailed(0), [path]);
   // Einmal mit frischem Link versuchen: Das Foto kann inzwischen nach Immich umgezogen sein.
-  const onError = () => { if (path && !failed) forgetUrls([path]); setFailed((n) => Math.min(n + 1, 2)); };
+  const onError = () => { if (path && !failed) forgetUrls([path]); if (failed) onFail?.(); setFailed((n) => Math.min(n + 1, 2)); };
   if (!url || failed > 1) return <div className={`img-ph ${className ?? ""}`} onClick={onClick} />;
-  return <img src={url} alt={alt} className={className} loading="lazy" crossOrigin="anonymous" onClick={onClick} onError={onError} />;
+  return <img src={url} alt={alt} className={className} loading="lazy" crossOrigin="anonymous" onClick={onClick} onLoad={(e) => onLoad?.(e.currentTarget)} onError={onError} />;
 }
 
 /** Dateiauswahl: auf dem iPhone bietet das Fotomediathek, Kamera und Dateien an. */
