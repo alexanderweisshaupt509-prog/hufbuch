@@ -4,6 +4,7 @@ import {
 } from "../lib/supabase";
 import { syncImmich } from "../lib/immich";
 import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, Segmented, Sheet, useAlive } from "../components/ui";
+import GhostCamera from "../components/GhostCamera";
 import ShareSheet from "../components/ShareSheet";
 import HoofCompare from "./HoofCompare";
 import { DRINGLICHKEIT, HUFWISSEN, HufEintrag, KATEGORIEN, Kategorie } from "../../supabase/functions/ai/hufwissen";
@@ -99,7 +100,7 @@ export function PhotoTips() {
           <li><strong>Licht:</strong> helles Tageslicht ohne direkte Sonne, kein Gegenlicht aus dem Stalltor, kein eigener Schatten auf dem Huf.</li>
           <li><strong>Kamera:</strong> auf Hufhöhe, also tief runter, und genau gerade (nicht schräg von oben). Huf füllt das Bild fast aus, scharf stellen durch Tippen.</li>
           <li><strong>Größe:</strong> wenn möglich Hufkratzer oder Zollstock mit aufs Bild legen.</li>
-          <li><strong>Immer gleich:</strong> dieselben Perspektiven in derselben Reihenfolge, dann lässt sich der Verlauf gut vergleichen.</li>
+          <li><strong>Immer gleich:</strong> dieselben Perspektiven, gleicher Abstand, gleicher Winkel. Die Kamera im Huf-Check blendet dafür das letzte Foto als Schablone ein.</li>
           <li><strong>Akut lahm?</strong> Pferd nicht extra auf harten Boden führen. Erst den Tierarzt rufen, Fotos sind dann zweitrangig.</li>
         </ul>
       )}
@@ -210,7 +211,7 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const set = <K extends keyof Answers>(k: K) => (v: Answers[K]) => setA({ ...a, [k]: v });
-  const prev = hoof ? checks.find((c) => c.hoof === hoof && c.status === "fertig") : undefined;
+  const earlier = useMemo(() => checks.filter((c) => c.hoof === hoof).slice(0, 50), [checks, hoof]);
   const count = Object.keys(photos).length;
   const lastCareDate = a.letzte_pflege || lastCare.data?.[0]?.date || "";
 
@@ -263,8 +264,8 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
           </div>
           <PhotoTips />
           <h3>Fotos {count > 0 && `(${count})`}</h3>
-          <p className="muted small">Am wichtigsten sind Sohle und seitlich. Jede weitere Perspektive macht die Einschätzung sicherer.</p>
-          {VIEWS.map((v) => <PhotoSlot key={v.id} view={v} file={photos[v.id]} prevCheckId={prev?.id}
+          <p className="muted small">Am wichtigsten sind Sohle und seitlich. Jede weitere Perspektive macht die Einschätzung sicherer.{!hoof && " Wähle zuerst oben den Huf, dann zeigt die Kamera das letzte Foto als Schablone."}</p>
+          {VIEWS.map((v) => <PhotoSlot key={v.id} view={v} file={photos[v.id]} hoof={hoof} earlier={earlier}
             onFile={(f) => setPhotos({ ...photos, [v.id]: f })}
             onRemove={() => { const p = { ...photos }; delete p[v.id]; setPhotos(p); }} />)}
         </>
@@ -299,27 +300,38 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
   );
 }
 
-function PhotoSlot({ view, file, prevCheckId, onFile, onRemove }: {
-  view: (typeof VIEWS)[number]; file?: File; prevCheckId?: string; onFile: (f: File) => void; onRemove: () => void;
+function PhotoSlot({ view, file, hoof, earlier, onFile, onRemove }: {
+  view: (typeof VIEWS)[number]; file?: File; hoof: HoofKey | null; earlier: HoofCheckRow[]; onFile: (f: File) => void; onRemove: () => void;
 }) {
   const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  const prev = useData(async () => prevCheckId
-    ? must<Media[]>(sb.from("media").select("*").eq("ref_type", "hoof_check").eq("ref_id", prevCheckId).eq("caption", view.id).limit(1))
-    : [], [prevCheckId, view.id]);
-  const prevPath = prev.data?.[0]?.path;
+  const [camera, setCamera] = useState(false);
+  // Neuestes Foto desselben Hufs aus derselben Perspektive, auch wenn der letzte Check sie nicht enthielt.
+  const ids = earlier.map((c) => c.id);
+  const prev = useData(async () => ({ hoof, media: ids.length
+    ? await must<Media[]>(sb.from("media").select("*").eq("ref_type", "hoof_check").in("ref_id", ids).eq("caption", view.id).order("created_at", { ascending: false }).limit(1))
+    : [] }), [hoof, ids.join(), view.id]);
+  // Nach einem Hufwechsel nie kurz das Foto des vorigen Hufs zeigen.
+  const last = prev.data?.hoof === hoof ? prev.data.media[0] : undefined;
+  const prevPath = last?.path;
+  const prevDate = last && fmtDate(earlier.find((c) => c.id === last.ref_id)?.date ?? last.created_at);
   return (
     <div className={`photo-slot ${file ? "done" : ""}`}>
       <div className="slot-icon"><ViewIcon view={view.id} /></div>
       <div className="slot-text">
         <strong>{view.title}{view.optional ? " (optional)" : ""}</strong>
         <div className="small muted">{view.how}</div>
-        {prevPath && !file && <div className="small muted slot-prev"><Img path={prevPath} className="mini" /> So sah es letztes Mal aus</div>}
+        {prevPath && !file && <div className="small muted slot-prev"><Img path={prevPath} className="mini" /> Letztes Foto vom {prevDate}</div>}
         <div className="slot-actions">
-          <FilePick label={file ? "Ersetzen" : "📷 Foto"} multiple={false} className="btn small secondary" onFiles={(f) => onFile(f[0])} />
+          <button type="button" className="btn small" disabled={!hoof} onClick={() => setCamera(true)}>📷 {file ? "Neu aufnehmen" : "Kamera"}</button>
+          <FilePick label="Mediathek" multiple={false} className="btn small secondary" onFiles={(f) => onFile(f[0])} />
           {file && <button className="link danger small" onClick={onRemove}>Entfernen</button>}
         </div>
       </div>
       {url && <img src={url} alt="" className="slot-thumb" />}
+      {camera && hoof && (
+        <GhostCamera title={`${HOOF_NAMES[hoof]} · ${view.title}`} hint={view.how} ghostPath={prevPath} ghostLabel={prevDate}
+          onShot={(f) => { setCamera(false); onFile(f); }} onClose={() => setCamera(false)} />
+      )}
     </div>
   );
 }

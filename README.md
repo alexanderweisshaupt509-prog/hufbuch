@@ -17,6 +17,8 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
 - **Offline:** Einträge (Training, Notiz, Hufpflege, Tierarzt, Gewicht, Käufe) samt Fotos landen ohne Netz
   in einer Warteschlange (IndexedDB) und werden automatisch übertragen; zuletzt gesehene Daten und Fotos
   bleiben über den Service Worker lesbar. KI-Funktionen brauchen Netz.
+- **Kamera-Schablone:** Der Huf-Check blendet beim Fotografieren das letzte Foto desselben Hufs und derselben
+  Perspektive halbtransparent ein, damit Abstand und Winkel zusammenpassen
 - **Huf-Vergleich:** zwei Huf-Fotos gleicher Perspektive nebeneinander oder per Schieberegler
 - **Ausgaben:** Käufe von Heu, Stroh, Pellets & Co. mit Menge, Einzel- und Gesamtpreis, Händler,
   auch per Spracheingabe („Ansagen“, Claude füllt die Felder); Monatsbalken, Summen je Art mit Durchschnittspreis, Jahresgesamt inkl. Tierarzt
