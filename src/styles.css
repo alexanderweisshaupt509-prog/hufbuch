@@ -436,3 +436,37 @@ details.card summary { cursor: pointer; color: var(--muted); }
   .cam-head { grid-column: 2; grid-row: 1; }
   .cam-foot { grid-column: 2; grid-row: 2; justify-content: flex-end; }
 }
+
+/* ---------- Hufbalance ---------- */
+.mark-stage { touch-action: none; cursor: crosshair; }
+.mark-stage .cam-shot { pointer-events: none; }
+.mark-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mark-lines line { stroke: #ffe14d; stroke-width: 2; }
+.mark-pt { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #ffe14d; background: rgb(18 11 28 / 0.25); box-shadow: 0 0 0 1px #120b1c; pointer-events: none; }
+.mark-pt b { position: absolute; left: 18px; top: -14px; font-size: 13px; color: #ffe14d; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.mark-pt.on { border-color: #fff; }
+.mark-loupe { position: absolute; top: 8px; border-radius: 50%; overflow: hidden; background: #000; border: 3px solid #fff; pointer-events: none; box-sizing: content-box; }
+.mark-loupe.l { left: 8px; }
+.mark-loupe.r { right: 8px; }
+.mark-loupe-img { width: 100%; height: 100%; max-width: none; display: block; }
+.mark-loupe i { position: absolute; inset: 0; background: linear-gradient(#ffe14d, #ffe14d) center / 1px 100% no-repeat, linear-gradient(#ffe14d, #ffe14d) center / 100% 1px no-repeat; }
+.mark-info { display: flex; flex-wrap: wrap; gap: 2px 14px; justify-content: center; font-size: 13px; line-height: 18px; min-height: 54px; align-content: center; color: #d9cde6; text-align: center; }
+.mark-info strong { color: #fff; }
+.mark-undo { align-self: center; border: none; background: none; color: #fff; font-size: 15px; min-height: 40px; }
+.mark-undo:disabled { opacity: 0.4; }
+.mark .btn-row { min-height: 0; }
+.cam-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: #ffe14d; stroke-width: 2; stroke-dasharray: 7 6; opacity: 0.85; }
+.bal { list-style: none; padding: 0; margin: 0; }
+.bal li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.bal li:last-child { border-bottom: none; }
+.bal-num { display: inline-block; min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.bal-actions { margin-top: 8px; }
+.bal-pair { padding: 12px 16px; }
+.bal-scroll { overflow-x: auto; }
+.bal-table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bal-table th, .bal-table td { padding: 6px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.bal-table th:first-child { text-align: left; padding-left: 0; position: sticky; left: 0; background: var(--card); }
+.bal-table thead th { color: var(--muted); font-weight: 600; }
+.bal-table tbody th { font-weight: 500; }
+.bal-table .changed { color: var(--amber); font-weight: 700; }
+.bal-scroll .hint { position: sticky; left: 0; }

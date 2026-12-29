@@ -11,8 +11,10 @@ type Problem = "verweigert" | "fehlt";
  * Kamera mit Schablone: blendet das letzte Foto halbtransparent über das Kamerabild ein, damit Abstand und
  * Winkel passen. Der sichtbare Ausschnitt ist genau das, was gespeichert wird, im Format des letzten Fotos.
  */
-export default function GhostCamera({ title, hint, ghostPath, ghostLabel, onShot, onClose }: {
-  title: string; hint: string; ghostPath?: string; ghostLabel?: string; onShot: (f: File) => void; onClose: () => void;
+export default function GhostCamera({ title, hint, ghostPath, ghostLabel, guide, onShot, onClose }: {
+  title: string; hint: string; ghostPath?: string; ghostLabel?: string;
+  /** Umriss als Hilfe, solange es kein letztes Foto gibt */
+  guide?: { view: "seitlich" | "vorne"; mirror: boolean }; onShot: (f: File) => void; onClose: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
@@ -88,7 +90,7 @@ export default function GhostCamera({ title, hint, ghostPath, ghostLabel, onShot
       <div className="cam-head">
         <strong>{title}</strong>
         <div className="small">
-          {problem || !ghostPath ? hint
+          {problem ? hint : !ghostPath ? (guide ? "Huf in den Umriss bringen, untere Linie auf den Boden. Handy tief und gerade halten." : hint)
             : ghost === "fehler" ? "Das letzte Foto konnte nicht geladen werden. Du kannst trotzdem fotografieren."
             : ghost === "laedt" ? "Letztes Foto wird geladen …"
             : shot ? "Passt es zum letzten Foto?"
@@ -115,7 +117,8 @@ export default function GhostCamera({ title, hint, ghostPath, ghostLabel, onShot
                 <Img path={ghostPath} onLoad={(i) => { setRatio(i.naturalWidth / i.naturalHeight); setGhost("da"); }} onFail={() => setGhost("fehler")} />
               </div>
             )}
-            {!shot && <div className="cam-cross" />}
+            {!shot && guide && (!ghostPath || ghost === "fehler")
+              ? <Guide {...guide} /> : !shot && <div className="cam-cross" />}
           </div>
         )}
       </div>
@@ -141,5 +144,17 @@ export default function GhostCamera({ title, hint, ghostPath, ghostLabel, onShot
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Umriss von Huf und Fessel. Seitlich zeigt die Zehe bei linken Hufen (von außen gesehen) nach links. */
+function Guide({ view, mirror }: { view: "seitlich" | "vorne"; mirror: boolean }) {
+  return (
+    <svg className="cam-guide" viewBox="0 0 300 400" aria-hidden>
+      <path d="M0 330H300" />
+      {view === "seitlich"
+        ? <path transform={mirror ? "translate(300 0) scale(-1 1)" : undefined} d="M60 330L130 235L190 135M60 330H205L240 275L130 235M240 275L265 165" />
+        : <path d="M80 330L105 230H195L220 330M112 230L120 120M188 230L180 120" />}
+    </svg>
   );
 }

@@ -7,6 +7,9 @@ import { Busy, Empty, ErrorBox, Field, FilePick, Img, Lightbox, Segmented, Sheet
 import GhostCamera from "../components/GhostCamera";
 import ShareSheet from "../components/ShareSheet";
 import HoofCompare from "./HoofCompare";
+import HoofBalance, { BalanceCard, isBalanceView } from "./HoofBalance";
+import BalanceMarker from "../components/BalanceMarker";
+import { Balance, balanceText, Marks } from "../lib/balance";
 import { DRINGLICHKEIT, HUFWISSEN, HufEintrag, KATEGORIEN, Kategorie } from "../../supabase/functions/ai/hufwissen";
 
 // ---------- Typen ----------
@@ -18,6 +21,8 @@ type View = "sohle" | "seitlich" | "vorne" | "ballen" | "pferd";
 type Answers = {
   lahmheit: string; waerme: string; pulsation: string; haltung: string; mehrere_hufe: boolean;
   geruch: string; ausfluss: string; schutz: string; letzte_pflege: string; boden: string; notiz: string;
+  /** Messpunkte der Hufbalance (lib/balance.ts) */
+  balance?: Balance;
 };
 type HoofResult = {
   ampel: Ampel; ampel_ki?: Ampel; regel_hinweis?: string; titel: string; zusammenfassung: string;
@@ -50,8 +55,8 @@ const WHO: Record<HoofResult["ansprechpartner"], string> = {
 
 const VIEWS: { id: View; title: string; how: string; optional?: boolean }[] = [
   { id: "sohle", title: "Sohle", how: "Huf aufheben, auskratzen und abbürsten. Handy parallel zur Sohle, ganzer Huf von der Zehe bis zu den Ballen im Bild." },
-  { id: "seitlich", title: "Seitlich", how: "Pferd steht gerade auf festem, ebenem Boden. Handy auf dem Boden, genau seitlich, Kronrand und Fessel mit im Bild." },
-  { id: "vorne", title: "Von vorne", how: "Handy auf Bodenhöhe genau vor dem Huf. Kronrand und Fessel mit aufs Bild." },
+  { id: "seitlich", title: "Seitlich", how: "Pferd steht gerade auf festem, ebenem Boden. Handy auf dem Boden, genau von der Außenseite, Kronrand und Fessel bis zum Fesselkopf mit im Bild." },
+  { id: "vorne", title: "Von vorne", how: "Handy auf Bodenhöhe genau vor dem Huf. Kronrand und Fessel bis zum Fesselkopf mit aufs Bild." },
   { id: "ballen", title: "Ballen", how: "Von hinten auf Bodenhöhe, beide Ballen und die Fesselbeuge sichtbar." },
   { id: "pferd", title: "Haltung", how: "Nur bei Lahmheit oder Rehe-Verdacht: das ganze Pferd von der Seite, wie es gerade steht.", optional: true },
 ];
@@ -111,11 +116,12 @@ export function PhotoTips() {
 // ---------- Hauptbereich ----------
 
 export default function HoofCheckPanel({ horse }: { horse: Horse }) {
-  const [seg, setSeg] = useState<"checks" | "vergleich" | "wissen">("checks");
+  const [seg, setSeg] = useState<"checks" | "balance" | "vergleich" | "wissen">("checks");
   return (
     <>
-      <Segmented value={seg} onChange={setSeg} options={[{ value: "checks", label: "Huf-Check" }, { value: "vergleich", label: "Vergleich" }, { value: "wissen", label: "Hufwissen" }]} />
+      <Segmented value={seg} onChange={setSeg} options={[{ value: "checks", label: "Huf-Check" }, { value: "balance", label: "Balance" }, { value: "vergleich", label: "Vergleich" }, { value: "wissen", label: "Wissen" }]} />
       {seg === "checks" && <Checks horse={horse} />}
+      {seg === "balance" && <HoofBalance horse={horse} />}
       {seg === "vergleich" && <HoofCompare horse={horse} />}
       {seg === "wissen" && <Hufwissen />}
     </>
@@ -204,6 +210,7 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
   const [step, setStep] = useState<1 | 2>(1);
   const [hoof, setHoof] = useState<HoofKey | null>(null);
   const [photos, setPhotos] = useState<Partial<Record<View, File>>>({});
+  const [balance, setBalance] = useState<Balance>({});
   const [a, setA] = useState<Answers>({
     lahmheit: "", waerme: "", pulsation: "", haltung: "", mehrere_hufe: false, geruch: "", ausfluss: "",
     schutz: localStorage.getItem("hufcheck-schutz") ?? "", letzte_pflege: "", boden: "", notiz: "",
@@ -215,6 +222,9 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
   const count = Object.keys(photos).length;
   const lastCareDate = a.letzte_pflege || lastCare.data?.[0]?.date || "";
 
+  // Messpunkte gehören zu genau einem Foto.
+  const dropMarks = (v: View) => { const b = { ...balance }; if (isBalanceView(v)) delete b[v]; setBalance(b); };
+
   async function submit() {
     if (!hoof || !count) return;
     setErr(null);
@@ -223,7 +233,7 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
       setBusy("Huf-Check wird angelegt …");
       if (a.schutz) localStorage.setItem("hufcheck-schutz", a.schutz);
       check = await must<HoofCheckRow>(sb.from("hoof_checks").insert({
-        horse_id: horse.id, hoof, date: today(), answers: { ...a, letzte_pflege: lastCareDate || null },
+        horse_id: horse.id, hoof, date: today(), answers: { ...a, letzte_pflege: lastCareDate || null, ...(Object.keys(balance).length ? { balance } : {}) },
       }).select().single());
       let i = 0;
       for (const v of VIEWS) {
@@ -266,8 +276,10 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
           <h3>Fotos {count > 0 && `(${count})`}</h3>
           <p className="muted small">Am wichtigsten sind Sohle und seitlich. Jede weitere Perspektive macht die Einschätzung sicherer.{!hoof && " Wähle zuerst oben den Huf, dann zeigt die Kamera das letzte Foto als Schablone."}</p>
           {VIEWS.map((v) => <PhotoSlot key={v.id} view={v} file={photos[v.id]} hoof={hoof} earlier={earlier}
-            onFile={(f) => setPhotos({ ...photos, [v.id]: f })}
-            onRemove={() => { const p = { ...photos }; delete p[v.id]; setPhotos(p); }} />)}
+            marks={isBalanceView(v.id) ? balance[v.id] : undefined}
+            onMarks={(m) => setBalance({ ...balance, [v.id]: m })}
+            onFile={(f) => { setPhotos({ ...photos, [v.id]: f }); dropMarks(v.id); }}
+            onRemove={() => { const p = { ...photos }; delete p[v.id]; setPhotos(p); dropMarks(v.id); }} />)}
         </>
       ) : (
         <>
@@ -300,11 +312,13 @@ function NewCheck({ horse, checks, onClose, onDone }: { horse: Horse; checks: Ho
   );
 }
 
-function PhotoSlot({ view, file, hoof, earlier, onFile, onRemove }: {
-  view: (typeof VIEWS)[number]; file?: File; hoof: HoofKey | null; earlier: HoofCheckRow[]; onFile: (f: File) => void; onRemove: () => void;
+function PhotoSlot({ view, file, hoof, earlier, marks, onMarks, onFile, onRemove }: {
+  view: (typeof VIEWS)[number]; file?: File; hoof: HoofKey | null; earlier: HoofCheckRow[];
+  marks?: Marks; onMarks: (m: Marks) => void; onFile: (f: File) => void; onRemove: () => void;
 }) {
   const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   const [camera, setCamera] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
   // Neuestes Foto desselben Hufs aus derselben Perspektive, auch wenn der letzte Check sie nicht enthielt.
   const ids = earlier.map((c) => c.id);
   const prev = useData(async () => ({ hoof, media: ids.length
@@ -324,13 +338,19 @@ function PhotoSlot({ view, file, hoof, earlier, onFile, onRemove }: {
         <div className="slot-actions">
           <button type="button" className="btn small" disabled={!hoof} onClick={() => setCamera(true)}>📷 {file ? "Neu aufnehmen" : "Kamera"}</button>
           <FilePick label="Mediathek" multiple={false} className="btn small secondary" onFiles={(f) => onFile(f[0])} />
+          {file && hoof && isBalanceView(view.id) && <button type="button" className="btn small secondary" onClick={() => setMeasuring(true)}>📐 {marks ? "Ausgemessen ✓" : "Ausmessen"}</button>}
           {file && <button className="link danger small" onClick={onRemove}>Entfernen</button>}
         </div>
       </div>
       {url && <img src={url} alt="" className="slot-thumb" />}
       {camera && hoof && (
         <GhostCamera title={`${HOOF_NAMES[hoof]} · ${view.title}`} hint={view.how} ghostPath={prevPath} ghostLabel={prevDate}
+          guide={isBalanceView(view.id) ? { view: view.id, mirror: hoof[1] === "r" } : undefined}
           onShot={(f) => { setCamera(false); onFile(f); }} onClose={() => setCamera(false)} />
+      )}
+      {measuring && url && hoof && isBalanceView(view.id) && (
+        <BalanceMarker view={view.id} hoof={hoof} title={`${HOOF_NAMES[hoof]} · ${view.title}`} url={url} initial={marks}
+          onSave={(m) => { onMarks(m); setMeasuring(false); }} onClose={() => setMeasuring(false)} />
       )}
     </div>
   );
@@ -435,6 +455,8 @@ function CheckResult({ horse, check, onClose }: { horse: Horse; check: HoofCheck
         </>
       )}
 
+      <BalanceCard check={check} media={media.data ?? []} />
+
       <h3>Fotos{prevId ? " (links früher, rechts jetzt)" : ""}</h3>
       {pairs.map(({ now, before }) => (
         <div key={now.id} className="compare">
@@ -472,6 +494,7 @@ function hoofCheckText(horse: Horse, c: HoofCheckRow, r: HoofResult) {
     ``,
     `${HOOF_NAMES[c.hoof]}, Fotos vom ${fmtDate(c.date)}`,
     angaben.length ? `Meine Beobachtungen: ${angaben.join(", ")}` : null,
+    c.answers.balance ? `Am Foto gemessen (± 5° bzw. 10 %): ${balanceText(c.answers.balance, c.hoof)}` : null,
     ``,
     `KI-Einschätzung (Ampel ${AMPEL[r.ampel].label}): ${r.titel}`,
     r.zusammenfassung,

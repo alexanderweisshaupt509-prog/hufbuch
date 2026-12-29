@@ -19,6 +19,9 @@ Training, Tagebuch und Gesundheit für Pferd und Pony – als Web-App (PWA) für
   bleiben über den Service Worker lesbar. KI-Funktionen brauchen Netz.
 - **Kamera-Schablone:** Der Huf-Check blendet beim Fotografieren das letzte Foto desselben Hufs und derselben
   Perspektive halbtransparent ein, damit Abstand und Winkel zusammenpassen
+- **Hufbalance:** fünf Punkte auf dem Seiten- bzw. Frontfoto markieren (mit Lupe), die App berechnet Hufwinkel, Zehenachse,
+  Trachten, Kronrand und Seitenhöhen, vergleicht das Hufpaar und zeigt den Verlauf. Ohne KI, auch für ältere Fotos.
+  Die Punkte liegen in `hoof_checks.answers.balance`, die Rechnung in `src/lib/balance.ts`
 - **Huf-Vergleich:** zwei Huf-Fotos gleicher Perspektive nebeneinander oder per Schieberegler
 - **Ausgaben:** Käufe von Heu, Stroh, Pellets & Co. mit Menge, Einzel- und Gesamtpreis, Händler,
   auch per Spracheingabe („Ansagen“, Claude füllt die Felder); Monatsbalken, Summen je Art mit Durchschnittspreis, Jahresgesamt inkl. Tierarzt
